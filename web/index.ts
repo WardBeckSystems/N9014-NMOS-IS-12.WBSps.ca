@@ -20,9 +20,10 @@
 import { ShownTimer } from '../../src/modules/visible-loop';
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
 import { mountToolkit } from '../../src/modules/nmos';
+import { tapBase } from '../../src/core/tap-base';
 
 /** The TAP's address. Why: the face reads and writes /api/is12 there. */
-const DAEMON = 'http://localhost:8467';
+const DAEMON = tapBase();
 /** The time between two polls. Why: the tree follows the device live. */
 const POLL_MS = 2000;
 
