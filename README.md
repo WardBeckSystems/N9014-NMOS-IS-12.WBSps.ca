@@ -16,7 +16,7 @@ The Ward-Beck Audio Tap's AMWA **NMOS IS-12** (Device Control & Monitoring), as 
 - The API catalogue comes from the plugin sources at build time (`build.rs`). A path counts as GET only where a plugin's `get` answers it, so reading a value never acts.
 - Commands (batched), subscriptions and property-changed notifications. A subscribed block's value is read once a second, and only while something is subscribed.
 - **CONTROL** is off by default. Until it is on, `Post` answers 401 and controllers can only read.
-- The class and datatype descriptors are AMWA's own MS-05-02 and monitoring (BCP-008) models (`rust/models/`, Apache 2.0, `LICENSE-AMWA`).
+- The class and datatype descriptors are AMWA's own MS-05-02 and monitoring (BCP-008) models (in the library `wbs-nmos-model`, the Tap's `utils/nmos-model/models/`, Apache 2.0, `LICENSE-AMWA`).
 - AMWA nmos-testing IS-12-01 (2026-12-09, v1.0): 106 pass, 0 fail. With invasive MS-05 testing: 109 pass, 0 fail. The rest are optional feature sets this device doesn't use.
 
 ## Receivers: an IS-12 controller
@@ -39,8 +39,6 @@ Saved in `is12.json` beside the Tap's log. With `WBS_DRY_RUN=1` it serves but ad
 | File | What it holds |
 |---|---|
 | `rust/src/lib.rs` | The crate root: the settings (`is12.json`), the events, `GET`/`POST /api/is12`, the devices list, the start. |
-| `rust/src/model.rs` | The MS-05-02 device model of one module: objects, Get, Set, invoke, BCP-008 monitor blocks. |
-| `rust/src/classes.rs` | The class and datatype descriptors: the AMWA models and the Ward-Beck classes. |
 | `rust/src/server.rs` | The node: its identity, one device for each module, the HTTP listener on :9014. |
 | `rust/src/host.rs` | The Tap as the host of the device models (`TapHost`, `FrameHost`). |
 | `rust/src/session.rs` | The IS-12 WebSocket sessions, subscriptions, notifications and the watcher. |
@@ -48,8 +46,11 @@ Saved in `is12.json` beside the Tap's log. With `WBS_DRY_RUN=1` it serves but ad
 | `rust/src/finder.rs` | The finder of the IS-12 controls on the network. |
 | `rust/src/controller.rs` | The controller of an opened device: walk, subscribe, set, invoke. |
 | `rust/src/plugin.rs` | The Tap plugin (`/api/is12`). |
-| `rust/build.rs` | Bundles the MS-05-02 models and writes the endpoint catalogue. |
-| `rust/models/` | The AMWA MS-05-02 and monitoring models (Apache 2.0, `LICENSE-AMWA`). |
+| `rust/build.rs` | Writes the endpoint catalogue. |
+
+The MS-05-02 device model (objects, Get, Set, invoke, BCP-008 monitor blocks), its class and datatype descriptors and
+the stable ids are the library `wbs-nmos-model` (the Tap's `utils/nmos-model`), so that SNMP and Ember+ read the same
+objects without a dependency on this plugin (Ward-Beck-Audio-Tap #19). `lib.rs` re-exports it as `wbs_is12::model`.
 | `web/index.ts` | The face (`Is12View`): NODE, MODULES, HEARD and the DEVICE browser. |
 | `web/is12.css` | The face's styles. |
 | `TEST.md`, `test/module-test.json` | The tests. |

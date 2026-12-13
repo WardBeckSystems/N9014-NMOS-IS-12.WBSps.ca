@@ -28,8 +28,8 @@
 //!
 //! Files:
 //! - lib.rs (this file): the settings, the events, the API replies, the devices list and the start.
-//! - model.rs: the MS-05-02 device model of one module (objects, Get, Set, invoke).
-//! - classes.rs: the class and datatype descriptors (the AMWA models and the Ward-Beck classes).
+//! - the MS-05-02 device model of one module (objects, Get, Set, invoke), its class and datatype descriptors and the
+//!   stable ids: the library wbs-nmos-model (the Tap's utils/nmos-model), re-exported here as `model`.
 //! - server.rs: the node, its devices and its HTTP listener.
 //! - host.rs: the Tap as the host of the device models.
 //! - session.rs: the IS-12 sessions, subscriptions and notifications.
@@ -38,18 +38,18 @@
 //! - controller.rs: the controller of an opened device.
 //! - plugin.rs: the plugin that connects the crate to the Tap host.
 
-mod classes;
 /// The receivers' controller. Why: lib.rs and the face's API use it.
 pub mod controller;
 mod finder;
 mod host;
-/// The device model. Why: SNMP and Ember+ read the same objects (wbs_is12::model).
-pub mod model;
+/// The device model, a library. Why: SNMP and Ember+ read the same objects from it (wbs_nmos_model), not from this
+/// plugin (Ward-Beck-Audio-Tap #19).
+pub use wbs_nmos_model::model;
 /// The Tap plugin. Why: the host plugs it in.
 pub mod plugin;
 mod registrar;
-/// The transmitters. Why: SNMP and Ember+ use uuid(), href() and TapHost.
-pub mod server;
+/// The transmitters. Why: the plugin starts them.
+mod server;
 mod session;
 pub use plugin::plug;
 
@@ -58,16 +58,15 @@ use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use wbs_common::now_f64;
 
-/// The SDP and host-name helpers. Why: SNMP and Ember+ name the devices the same way (wbs_is12::sdp).
-pub use wbs_sdp as sdp;
+/// The SDP and host-name helpers. Why: the ids and labels start with the host name.
+use wbs_sdp as sdp;
 
 /// The number of events that the face's log keeps. Why: the face shows only the last events.
 const EVENTS: usize = 100;
 
-/// Gives the node's port: WBS_IS12_PORT, else 9014. Why: the listener, the resources and the finder use it.
-pub fn port() -> u16 {
-    std::env::var("WBS_IS12_PORT").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(9014)
-}
+/// The node's port: WBS_IS12_PORT, else 9014. Why: the listener, the resources and the finder use it; it is in the
+/// library because each device's href names it.
+pub use wbs_nmos_model::port;
 
 /// Tells if the node must advertise nothing: the install profile announces nothing, or a dry run (WBS_IS12_LIVE=1
 /// advertises in all cases).

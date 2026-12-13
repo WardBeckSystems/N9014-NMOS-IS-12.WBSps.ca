@@ -1,8 +1,8 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
 //! The Tap as the host of the IS-12 devices: what a device model asks of the Tap (model::Host).
 //!
-//! Why it is a separate file: the device model (model.rs) does not know the Tap. This file gives it the Tap's routes,
-//! its parameter registry and the BCP-008 monitors. server.rs re-exports TapHost; session.rs uses FrameHost.
+//! Why it is a separate file: the device model (wbs_nmos_model::model) does not know the Tap. This file gives it the
+//! Tap's routes, its parameter registry and the BCP-008 monitors. session.rs uses TapHost and FrameHost.
 
 use serde_json::{json, Value};
 use std::collections::HashMap;

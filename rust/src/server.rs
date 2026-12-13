@@ -8,7 +8,8 @@
 //! - session.rs: the IS-12 sessions, subscriptions and notifications.
 //! - registrar.rs: the registration with a registry, or the advertisement peer to peer.
 //!
-//! lib.rs calls start(), facts() and status(). SNMP and Ember+ use uuid(), href() and TapHost.
+//! lib.rs calls start(), facts() and status(). uuid() and href() are the library's (wbs_nmos_model), so that SNMP and
+//! Ember+ give the same ids.
 
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
@@ -22,26 +23,13 @@ use crate::registrar::{browse_registries, mode, registrar, NODE_MDNS, REGISTERED
 use crate::session::{sessions, sync_monitors, watcher, ws_session};
 use crate::{port, state};
 
-pub use crate::host::TapHost;
 pub(crate) use crate::registrar::mdns;
 
 /// The IS-04 control type of IS-12. Why: each device's control, and the controller's finder, use it.
 pub const NCP: &str = "urn:x-nmos:control:ncp/v1.0";
 
-/// Gives a stable UUID (version 5 layout) from a name.
-///
-/// Why: the node and device ids must stay the same after the Tap starts again. SNMP and Ember+ use the same ids.
-pub fn uuid(name: &str) -> String {
-    let h = |seed: u64| name.bytes().fold(seed, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3));
-    let (a, b) = (h(0xcbf2_9ce4_8422_2325), h(0x8422_2325_cbf2_9ce4 ^ 0x5bd1_e995));
-    let mut x = [0u8; 16];
-    x[..8].copy_from_slice(&a.to_be_bytes());
-    x[8..].copy_from_slice(&b.to_be_bytes());
-    x[6] = (x[6] & 0x0f) | 0x50;
-    x[8] = (x[8] & 0x3f) | 0x80;
-    let s: String = x.iter().map(|b| format!("{b:02x}")).collect();
-    format!("{}-{}-{}-{}-{}", &s[0..8], &s[8..12], &s[12..16], &s[16..20], &s[20..32])
-}
+/// The stable ids and the IS-12 URL of a device. Why: they are the library's, so that SNMP and Ember+ give the same.
+pub use wbs_nmos_model::{href, uuid};
 
 /// Gives this host's IPv4 address. Why: the node's endpoints and the IS-12 hrefs give it.
 pub(crate) fn host() -> Ipv4Addr {
@@ -58,9 +46,9 @@ pub(crate) fn node_id() -> String {
     uuid(&format!("wbs-is12-node:{}", host_name()))
 }
 
-/// Gives a module's device id. Why: each device keeps its id between starts.
+/// Gives a module's device id. Why: each device keeps its id between starts (the library's, as SNMP and Ember+ give it).
 fn device_id(module: &str) -> String {
-    uuid(&format!("wbs-is12-device:{}:{module}", host_name()))
+    wbs_nmos_model::device_id(&host_name(), module)
 }
 
 /// Gives the time when the node started. Why: it is the version of the resources.
@@ -73,11 +61,6 @@ fn started() -> f64 {
 fn version() -> String {
     let t = started();
     format!("{}:{}", t.trunc() as u64, (t.fract() * 1e9) as u64)
-}
-
-/// Gives the IS-12 WebSocket URL of a module's device. Why: the device's control and the status give it.
-pub fn href(module: &str) -> String {
-    format!("ws://{}:{}/x-nmos/ncp/v1.0/{module}", host(), port())
 }
 
 /// Gives the name and the MAC of the interface that has the host's address (Linux `ip`). Why: the node's interfaces.
