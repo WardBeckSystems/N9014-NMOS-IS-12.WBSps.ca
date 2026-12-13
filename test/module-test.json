@@ -1,0 +1,6 @@
+{
+  "rust": {"crates": ["wbs-is12"]},
+  "api": [
+    {"path": "/api/is12", "keys": ["transmit", "receive", "events", "dry_run", "announce"]}
+  ]
+}

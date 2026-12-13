@@ -1,16 +1,20 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
-//! Build step: bundles the MS-05-02 models (models/, AMWA, Apache 2.0) and this plugin's own endpoint catalogue.
-//! The other modules' endpoints are theirs: IS-12 asks each plugin at run time (Plugin::endpoints).
+//! The build step: bundles the MS-05-02 models (models/, AMWA, Apache 2.0) and writes this plugin's own endpoint
+//! catalogue.
+//!
+//! Why: classes.rs includes the models as text, so that the crate needs no files at run time. The endpoints of the
+//! other modules are their own: IS-12 asks each plugin at run time (Plugin::endpoints).
 
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
+/// Writes the endpoint catalogue and generated.rs (CLASSES and DATATYPES). Why: Cargo runs it before the build.
 fn main() {
-    // this crate's own endpoint catalogue (Plugin::endpoints)
+    // This crate's own endpoint catalogue (Plugin::endpoints).
     wbs_plugin_build::endpoints();
     let here = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
-    // the MS-05-02 models
+    // The MS-05-02 models.
     let mut g = String::new();
     for kind in ["classes", "datatypes"] {
         let dir = here.join("models").join(kind);

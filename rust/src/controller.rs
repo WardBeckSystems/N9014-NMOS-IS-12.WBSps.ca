@@ -1,190 +1,35 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
-//! The receivers: every IS-12 control out there, and a controller for the one the page opens.
+//! The receivers: a controller for the IS-12 device that the page opens.
 //!
-//! Finding them: NMOS nodes on Bonjour (_nmos-node._tcp) and query APIs (_nmos-query._tcp), the Tap's own node, and
-//! URLs added by hand (ws:// an IS-12 endpoint; http:// a node or a query API). Every device's controls of type
-//! urn:x-nmos:control:ncp… are its IS-12 endpoints. Looked for every 10 s, only while the page asks (lazy).
+//! To open a device, the controller opens a WebSocket and sends GetMemberDescriptors(recurse) on the root. It sends
+//! GetControlClass(includeInherited) for each class that the device uses (the standard's own descriptors when the
+//! device has no class manager), Get on each property, and a subscription to each object. Then it keeps the
+//! property-changed notifications in the tree. It closes the device 20 s after the page stops asking.
 //!
-//! Opening one: WebSocket, GetMemberDescriptors(recurse) on the root, GetControlClass(includeInherited) for every
-//! class it uses (the standard's own descriptors when the device has no class manager), Get on every property,
-//! a subscription to every object, then property-changed notifications kept in the tree. Closed 20 s after the page
-//! stops asking.
+//! Why it is a separate file: the controller is a job apart from the transmitters (server.rs) and from the finder
+//! (finder.rs). lib.rs calls want(), command(), facts() and status(); this file re-exports start() and
+//! refresh_soon() from finder.rs.
 
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::net::{TcpStream, ToSocketAddrs};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 use tungstenite::{Message, WebSocket};
 
+use crate::finder::{apis, endpoints, ASKED};
 use crate::model;
 use crate::server::NCP;
 
+pub use crate::finder::{refresh_soon, start};
+
+/// The time that a device stays open after the page's last ask. Why: a hidden page must not keep a connection.
 const KEEP_OPEN: Duration = Duration::from_secs(20);
-const LOOK_EVERY: Duration = Duration::from_secs(10);
+/// The largest value (as JSON text) that the status gives whole. Why: a large value goes to the page as a preview.
 const BIG: usize = 4000;
 
-/// One IS-12 control heard.
-#[derive(Clone, Debug)]
-struct Endpoint {
-    href: String,
-    label: String,
-    device_id: String,
-    node: String,
-    via: String,
-    mine: bool,
-    seen: f64,
-}
-
-fn endpoints() -> MutexGuard<'static, BTreeMap<String, Endpoint>> {
-    static E: OnceLock<Mutex<BTreeMap<String, Endpoint>>> = OnceLock::new();
-    E.get_or_init(|| Mutex::new(BTreeMap::new())).lock().unwrap_or_else(|e| e.into_inner())
-}
-
-/// NMOS APIs heard on Bonjour: full name → ("node" | "query", base url, name).
-fn apis() -> MutexGuard<'static, BTreeMap<String, (&'static str, String, String)>> {
-    static A: OnceLock<Mutex<BTreeMap<String, (&'static str, String, String)>>> = OnceLock::new();
-    A.get_or_init(|| Mutex::new(BTreeMap::new())).lock().unwrap_or_else(|e| e.into_inner())
-}
-
-static ASKED: Mutex<Option<Instant>> = Mutex::new(None);
-static SOON: AtomicBool = AtomicBool::new(true);
-
-pub fn refresh_soon() {
-    SOON.store(true, Ordering::Relaxed);
-}
-
-fn asked_lately() -> bool {
-    ASKED.lock().unwrap().map(|t| t.elapsed() < Duration::from_secs(30)).unwrap_or(false)
-}
-
-// ---- finding ----
-
-fn browse(ty: &'static str, kind: &'static str) {
-    let Some(d) = crate::server::mdns() else { return };
-    let Ok(rx) = d.browse(ty) else { return };
-    while let Ok(ev) = rx.recv() {
-        match ev {
-            mdns_sd::ServiceEvent::ServiceResolved(info) => {
-                let addrs = info.get_addresses_v4();
-                let Some(ip) = addrs.iter().find(|a| !a.is_loopback()).or(addrs.iter().next()) else { continue };
-                let full = info.get_fullname().to_string();
-                let name = full.split("._").next().unwrap_or(&full).replace("\\032", " ");
-                apis().insert(full, (kind, format!("http://{ip}:{}", info.get_port()), name));
-                refresh_soon();
-            }
-            mdns_sd::ServiceEvent::ServiceRemoved(_, full) => {
-                apis().remove(&full);
-            }
-            _ => {}
-        }
-    }
-}
-
-fn agent() -> ureq::Agent {
-    ureq::AgentBuilder::new().timeout(Duration::from_secs(2)).build()
-}
-
-fn get_json(a: &ureq::Agent, url: &str) -> Option<Value> {
-    serde_json::from_str(&a.get(url).call().ok()?.into_string().ok()?).ok()
-}
-
-/// The newest v1.x a versioned API lists ("v1.3/" …).
-fn newest(a: &ureq::Agent, url: &str) -> Option<String> {
-    let v = get_json(a, url)?;
-    let mut vs: Vec<String> = v.as_array()?.iter().filter_map(|x| x.as_str()).map(|s| s.trim_end_matches('/').to_string()).filter(|s| s.starts_with("v1.")).collect();
-    vs.sort_by_key(|s| s[3..].parse::<u32>().unwrap_or(0));
-    vs.pop()
-}
-
-/// The IS-12 endpoints of a device list.
-fn from_devices(devs: &Value, node: &str, via: &str, out: &mut Vec<Endpoint>) {
-    let me = crate::server::uuid(&format!("wbs-is12-node:{}", crate::sdp::host_name()));
-    for d in devs.as_array().into_iter().flatten() {
-        for c in d["controls"].as_array().into_iter().flatten() {
-            let (Some(t), Some(h)) = (c["type"].as_str(), c["href"].as_str()) else { continue };
-            if t.starts_with("urn:x-nmos:control:ncp") {
-                out.push(Endpoint {
-                    href: h.to_string(),
-                    label: d["label"].as_str().unwrap_or("").to_string(),
-                    device_id: d["id"].as_str().unwrap_or("").to_string(),
-                    node: node.to_string(),
-                    via: via.to_string(),
-                    mine: d["node_id"].as_str() == Some(me.as_str()),
-                    seen: wbs_common::now_f64(),
-                });
-            }
-        }
-    }
-}
-
-fn look() {
-    let a = agent();
-    let mut found: Vec<Endpoint> = Vec::new();
-    let mut bases: Vec<(&'static str, String, String)> = apis().values().cloned().collect();
-    bases.push(("node", format!("http://127.0.0.1:{}", crate::port()), "this Tap".into()));
-    let manual = crate::state().manual.clone();
-    for m in &manual {
-        if m.starts_with("ws://") || m.starts_with("wss://") {
-            found.push(Endpoint { href: m.clone(), label: m.clone(), device_id: String::new(), node: "added by hand".into(), via: "manual".into(), mine: false, seen: wbs_common::now_f64() });
-        } else {
-            let b = m.trim_end_matches('/').to_string();
-            bases.push(("node", b.clone(), b.clone()));
-            bases.push(("query", b.clone(), b));
-        }
-    }
-    let mut done = HashSet::new();
-    for (kind, base, name) in bases {
-        if !done.insert((kind, base.clone())) {
-            continue;
-        }
-        let Some(v) = newest(&a, &format!("{base}/x-nmos/{kind}/")) else { continue };
-        let Some(devs) = get_json(&a, &format!("{base}/x-nmos/{kind}/{v}/devices")) else { continue };
-        let node = if kind == "node" {
-            get_json(&a, &format!("{base}/x-nmos/node/{v}/self")).and_then(|n| n["label"].as_str().map(String::from)).unwrap_or(name)
-        } else {
-            format!("registry {name}")
-        };
-        from_devices(&devs, &node, kind, &mut found);
-    }
-    let mut e = endpoints();
-    let now = wbs_common::now_f64();
-    let fresh: HashSet<String> = found.iter().map(|f| f.href.clone()).collect();
-    for f in found {
-        let new = !e.contains_key(&f.href);
-        if new {
-            crate::event(format!("IS-12 found: {} ({})", f.label, f.href));
-        }
-        e.insert(f.href.clone(), f);
-    }
-    // gone: not heard for a minute
-    e.retain(|h, x| fresh.contains(h) || now - x.seen < 60.0);
-}
-
-fn finder() {
-    let mut last = Instant::now() - LOOK_EVERY;
-    while !wbs_common::is_shutting_down() {
-        std::thread::sleep(Duration::from_millis(250));
-        if !asked_lately() {
-            continue;
-        }
-        if SOON.swap(false, Ordering::Relaxed) || last.elapsed() >= LOOK_EVERY {
-            last = Instant::now();
-            look();
-        }
-    }
-}
-
-pub fn start() {
-    std::thread::Builder::new().name("is12-find-nodes".into()).spawn(|| browse("_nmos-node._tcp.local.", "node")).ok();
-    std::thread::Builder::new().name("is12-find-query".into()).spawn(|| browse("_nmos-query._tcp.local.", "query")).ok();
-    std::thread::Builder::new().name("is12-finder".into()).spawn(finder).ok();
-}
-
-// ---- the controller ----
-
+/// One command from the page to an open device, with the channel of its reply. Why: command() waits for the reply.
 struct Cmd {
     oid: u32,
     method: Value,
@@ -192,6 +37,9 @@ struct Cmd {
     reply: Sender<Value>,
 }
 
+/// The tree of an open device: its state, its objects (with props and methods) and the count of notifications.
+///
+/// Why: the client thread writes it; status() shows it.
 #[derive(Default)]
 struct Tree {
     state: String,
@@ -202,6 +50,9 @@ struct Tree {
     notifications: u64,
 }
 
+/// One open device: when the page last wanted it, its tree, its command channel and its start.
+///
+/// Why: want() keeps it open; the client closes it 20 s after the last want.
 struct Open {
     wanted: Instant,
     tree: Arc<Mutex<Tree>>,
@@ -209,24 +60,29 @@ struct Open {
     started: Instant,
 }
 
+/// Locks the open devices, by href. Why: want(), command(), facts() and status() share them.
 fn open() -> MutexGuard<'static, HashMap<String, Open>> {
     static O: OnceLock<Mutex<HashMap<String, Open>>> = OnceLock::new();
     O.get_or_init(|| Mutex::new(HashMap::new())).lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// The page wants `href` open.
-/// The controller for GET /api/plugins: (controls heard, of them on other hosts, open now).
+/// Gives the controller for GET /api/plugins: (controls heard, of them on other hosts, open now).
+///
+/// Why: lib.rs devices() shows it.
 pub fn facts() -> (usize, usize, usize) {
     let (heard, others) = { let e = endpoints(); (e.len(), e.values().filter(|x| !x.mine).count()) };
     (heard, others, open().len())
 }
 
+/// Marks `href` as wanted by the page, and opens it when it is not open (or tries again 5 s after a drop).
+///
+/// Why: GET /api/is12?open=<href> calls it each poll.
 pub fn want(href: &str) {
     let mut o = open();
     if let Some(x) = o.get_mut(href) {
         x.wanted = Instant::now();
         let dead = matches!(x.tree.lock().unwrap().state.as_str(), "closed" | "error");
-        // a dropped one is tried again after 5 s
+        // Try a dropped one again after 5 s.
         if !(dead && x.started.elapsed() > Duration::from_secs(5)) {
             return;
         }
@@ -253,7 +109,9 @@ pub fn want(href: &str) {
         .ok();
 }
 
-/// A command from the page to an open device: its result.
+/// Sends a command from the page to an open device, and gives its result (max. 5 s).
+///
+/// Why: POST /api/is12 {set} and {invoke} use it.
 pub fn command(href: &str, oid: u32, method: Value, args: Value) -> Result<Value, String> {
     let tx = open().get(href).map(|o| o.tx.clone()).ok_or("not open: open the device first")?;
     let (rtx, rrx) = channel();
@@ -261,6 +119,7 @@ pub fn command(href: &str, oid: u32, method: Value, args: Value) -> Result<Value
     rrx.recv_timeout(Duration::from_secs(5)).map_err(|_| "no answer in 5 s".to_string())
 }
 
+/// Gives the host and the port of a ws:// URL (wss:// is refused). Why: client() connects to them.
 fn parse_ws(href: &str) -> Result<(String, u16), String> {
     if href.starts_with("wss://") {
         return Err("wss:// (TLS) is not supported by this controller".into());
@@ -274,16 +133,18 @@ fn parse_ws(href: &str) -> Result<(String, u16), String> {
     Ok((h, p))
 }
 
+/// One controller's WebSocket, and the next command handle. Why: client() sends all commands through it.
 struct Conn {
     ws: WebSocket<TcpStream>,
     next: u64,
 }
 
+/// Gives a property id {level, index} as a pair. Why: notifications and props compare ids.
 fn pid(v: &Value) -> Option<(u64, u64)> {
     Some((v["level"].as_u64()?, v["index"].as_u64()?))
 }
 
-/// A notification into the tree.
+/// Applies a notification to the tree. Why: the tree must follow the device's changes.
 fn apply(tree: &Arc<Mutex<Tree>>, msg: &Value) {
     let mut t = tree.lock().unwrap();
     for n in msg["notifications"].as_array().into_iter().flatten() {
@@ -296,9 +157,9 @@ fn apply(tree: &Arc<Mutex<Tree>>, msg: &Value) {
         if let Some(o) = t.objects.get_mut(&(oid as u32)) {
             if let Some(p) = o["props"].as_array_mut().and_then(|a| a.iter_mut().find(|p| pid(&p["id"]) == Some(id))) {
                 match (ct, idx) {
-                    // ValueChanged
+                    // ValueChanged.
                     (0, _) => p["value"] = value,
-                    // SequenceItemAdded / Changed / Removed
+                    // SequenceItemAdded / Changed / Removed.
                     (1, _) => {
                         if let Some(a) = p["value"].as_array_mut() {
                             a.push(value)
@@ -325,12 +186,14 @@ fn apply(tree: &Arc<Mutex<Tree>>, msg: &Value) {
 }
 
 impl Conn {
-    /// Send `cmds` (oid, methodId, arguments) in one frame and wait for every response (in order).
+    /// Sends `cmds` (oid, methodId, arguments) in one frame, and waits for each response (in order).
+    ///
+    /// Why: a walk sends many commands at a time. Notifications that come between go into the tree.
     fn call(&mut self, cmds: &[(u32, Value, Value)], tree: &Arc<Mutex<Tree>>) -> Result<Vec<Value>, String> {
         if cmds.is_empty() {
             return Ok(Vec::new());
         }
-        // handles are 1 … 65535
+        // Handles are 1 … 65535.
         if self.next + cmds.len() as u64 > 65535 {
             self.next = 1;
         }
@@ -364,7 +227,7 @@ impl Conn {
         Ok((0..cmds.len()).map(|i| got.remove(&(first + i as u64)).unwrap_or(Value::Null)).collect())
     }
 
-    /// One message, or None after the read time-out.
+    /// Reads one message, or None after the read time limit. Why: the live loop must also serve the page's commands.
     fn read(&mut self) -> Result<Option<Value>, String> {
         match self.ws.read() {
             Ok(Message::Text(t)) => Ok(serde_json::from_str(t.as_str()).ok()),
@@ -376,6 +239,9 @@ impl Conn {
     }
 }
 
+/// The client thread of one open device: connect, walk the tree, subscribe, then live until the page stops wanting it.
+///
+/// Why: want() starts it.
 fn client(href: &str, tree: &Arc<Mutex<Tree>>, rx: Receiver<Cmd>) -> Result<(), String> {
     let (h, p) = parse_ws(href)?;
     let addr = (h.as_str(), p).to_socket_addrs().map_err(|e| e.to_string())?.next().ok_or("no address")?;
@@ -386,14 +252,14 @@ fn client(href: &str, tree: &Arc<Mutex<Tree>>, rx: Receiver<Cmd>) -> Result<(), 
     c.ws.get_mut().set_read_timeout(Some(Duration::from_millis(100))).ok();
     tree.lock().unwrap().state = "walking".into();
 
-    // the tree
+    // The tree.
     let members = c.call(&[(1, json!({"level": 2, "index": 1}), json!({"recurse": true}))], tree)?.remove(0);
     if members["status"] != 200 {
         return Err(format!("GetMemberDescriptors: {} {}", members["status"], members["errorMessage"].as_str().unwrap_or("")));
     }
     let mut objs: Vec<Value> = vec![json!({"oid": 1, "role": "root", "classId": [1, 1], "owner": null, "userLabel": null, "description": "root block"})];
     objs.extend(members["value"].as_array().cloned().unwrap_or_default());
-    // the classes: from the device's class manager, else the standard's
+    // The classes: from the device's class manager, else the standard's.
     let cm = objs.iter().find(|m| m["classId"] == json!([1, 3, 2])).and_then(|m| m["oid"].as_u64());
     let mut cids: Vec<Value> = Vec::new();
     for o in &objs {
@@ -412,7 +278,7 @@ fn client(href: &str, tree: &Arc<Mutex<Tree>>, rx: Receiver<Cmd>) -> Result<(), 
     }
     for c in &cids {
         if !classes.contains_key(&c.to_string()) {
-            // the nearest standard class
+            // The nearest standard class.
             let mut id: Vec<i64> = c.as_array().map(|a| a.iter().filter_map(|x| x.as_i64()).collect()).unwrap_or_default();
             while !id.is_empty() {
                 if let Some(d) = model::class_descriptor(&id, true) {
@@ -423,7 +289,7 @@ fn client(href: &str, tree: &Arc<Mutex<Tree>>, rx: Receiver<Cmd>) -> Result<(), 
             }
         }
     }
-    // role paths and depth
+    // The role paths and the depth.
     let by_oid: HashMap<u64, Value> = objs.iter().filter_map(|o| Some((o["oid"].as_u64()?, o.clone()))).collect();
     let path_of = |oid: u64| {
         let mut p = Vec::new();
@@ -435,7 +301,7 @@ fn client(href: &str, tree: &Arc<Mutex<Tree>>, rx: Receiver<Cmd>) -> Result<(), 
         p.reverse();
         p
     };
-    // every property of every object
+    // Each property of each object.
     let mut gets: Vec<(u32, Value, Value)> = Vec::new();
     let mut want: Vec<(u32, Value)> = Vec::new();
     for o in &objs {
@@ -478,12 +344,12 @@ fn client(href: &str, tree: &Arc<Mutex<Tree>>, rx: Receiver<Cmd>) -> Result<(), 
             t.order.push(oid);
         }
     }
-    // every object subscribed
+    // Subscribe to each object.
     let oids: Vec<u32> = tree.lock().unwrap().order.clone();
     c.ws.send(Message::text(json!({"messageType": 3, "subscriptions": oids}).to_string())).map_err(|e| e.to_string())?;
     tree.lock().unwrap().state = "live".into();
 
-    // live: notifications in, the page's commands out
+    // Live: notifications in, the page's commands out.
     let mut pending: HashMap<u64, (Cmd, u32)> = HashMap::new();
     loop {
         if wbs_common::is_shutting_down() {
@@ -507,7 +373,7 @@ fn client(href: &str, tree: &Arc<Mutex<Tree>>, rx: Receiver<Cmd>) -> Result<(), 
             Some(m) if m["messageType"] == 1 => {
                 for r in m["responses"].as_array().into_iter().flatten() {
                     let Some((cmd, _)) = r["handle"].as_u64().and_then(|h| pending.remove(&h)) else { continue };
-                    // a Set that worked: the value in the tree too (a device need not tell its own controller)
+                    // A Set that worked: put the value into the tree too (a device need not tell its own controller).
                     if cmd.method == json!({"level": 1, "index": 2}) && r["result"]["status"] == 200 {
                         let n = json!({"notifications": [{"oid": cmd.oid, "eventData": {"propertyId": cmd.args["id"], "changeType": 0, "value": cmd.args["value"]}}]});
                         apply(tree, &n);
@@ -520,7 +386,7 @@ fn client(href: &str, tree: &Arc<Mutex<Tree>>, rx: Receiver<Cmd>) -> Result<(), 
     }
 }
 
-/// A value for the page: a big one is cut to a preview.
+/// Gives a value for the page: a large one is cut to a preview. Why: the poll must stay small.
 fn small(v: &Value) -> Value {
     let t = v.to_string();
     if t.len() <= BIG {
@@ -530,7 +396,9 @@ fn small(v: &Value) -> Value {
     }
 }
 
-/// The receivers for GET /api/is12.
+/// Gives the receivers for GET /api/is12: the endpoints, the open tree, the APIs and the URLs added by hand.
+///
+/// Why: the IS-12 face shows them. Each call marks the page as asking (the finder is lazy).
 pub fn status(opened: Option<&str>) -> Value {
     *ASKED.lock().unwrap() = Some(Instant::now());
     let list: Vec<Value> = endpoints()

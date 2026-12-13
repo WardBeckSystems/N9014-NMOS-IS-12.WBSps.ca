@@ -34,6 +34,28 @@ The Ward-Beck Audio Tap's AMWA **NMOS IS-12** (Device Control & Monitoring), as 
 
 Saved in `is12.json` beside the Tap's log. With `WBS_DRY_RUN=1` it serves but advertises nothing (`WBS_IS12_LIVE=1` advertises anyway).
 
+## Files
+
+| File | What it holds |
+|---|---|
+| `rust/src/lib.rs` | The crate root: the settings (`is12.json`), the events, `GET`/`POST /api/is12`, the devices list, the start. |
+| `rust/src/model.rs` | The MS-05-02 device model of one module: objects, Get, Set, invoke, BCP-008 monitor blocks. |
+| `rust/src/classes.rs` | The class and datatype descriptors: the AMWA models and the Ward-Beck classes. |
+| `rust/src/server.rs` | The node: its identity, one device for each module, the HTTP listener on :9014. |
+| `rust/src/host.rs` | The Tap as the host of the device models (`TapHost`, `FrameHost`). |
+| `rust/src/session.rs` | The IS-12 WebSocket sessions, subscriptions, notifications and the watcher. |
+| `rust/src/registrar.rs` | The registration with a registry, or the advertisement peer to peer. |
+| `rust/src/finder.rs` | The finder of the IS-12 controls on the network. |
+| `rust/src/controller.rs` | The controller of an opened device: walk, subscribe, set, invoke. |
+| `rust/src/plugin.rs` | The Tap plugin (`/api/is12`). |
+| `rust/build.rs` | Bundles the MS-05-02 models and writes the endpoint catalogue. |
+| `rust/models/` | The AMWA MS-05-02 and monitoring models (Apache 2.0, `LICENSE-AMWA`). |
+| `web/index.ts` | The face (`Is12View`): NODE, MODULES, HEARD and the DEVICE browser. |
+| `web/is12.css` | The face's styles. |
+| `TEST.md`, `test/module-test.json` | The tests. |
+
+The face takes the NMOS TOOLKIT key from NMOS-IS-04 through the XTM shell file `src/modules/nmos.ts`.
+
 ## Where it is mounted
 
 - Tap: `modules/NMOS-IS-12.WBSps.ca` (`rust/` is a workspace member, `wbs_is12::plug()` in `host/src/main.rs`).

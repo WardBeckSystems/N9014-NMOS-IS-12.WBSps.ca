@@ -1,29 +1,37 @@
 /*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
 /**
- * NMOS IS-12, a tab of the Discovery bay (user, 2026-12-09: "a new tab in the discovery called NMOS IS-12 … all the
+ * NMOS IS-12: a tab of the Discovery bay. This file is the whole face (Is12View).
+ *
+ * Why: the user asked for it (user, 2026-12-09: "a new tab in the discovery called NMOS IS-12 … all the
  * configuration advertisements for all the API blocks that are the module … a full IS-12 transmission system and full
  * IS-12 receivers to view the things out there"). The TAP does the work (GET / POST /api/is12, this repo's rust/).
+ * The Discovery bay of the XTM mounts it.
  *
- *   IS-12      ADVERTISE: every module on NMOS (registered, else peer to peer); CONTROL: controllers may Post to the
- *              TAP's API (off: read only). A ws:// IS-12 URL or an http:// NMOS node / query API added by hand.
- *   MODULES    the transmitters: one IS-12 device per TAP module, its API blocks its objects. Lit while a controller
- *              is connected. Click: opened in the browser below (the TAP's own controller).
- *   HEARD      the receivers: every IS-12 device out there (Bonjour nodes, registries, added by hand). Lit while open.
- *   DEVICE     the open one: its tree (blocks, managers, workers), the clicked object's properties, live by
- *              subscription; a writable one is set by clicking it, an API block takes a POST.
+ *   IS-12      ADVERTISE: each module on NMOS (registered, else peer to peer). CONTROL: controllers can Post to the
+ *              TAP's API (off: read only). Add a ws:// IS-12 URL or an http:// NMOS node / Query API by hand.
+ *   MODULES    The transmitters: one IS-12 device for each TAP module; its API blocks are its objects. Lit while a
+ *              controller is connected. Click: opens it in the browser below (the TAP's own controller).
+ *   HEARD      The receivers: each IS-12 device on the network (Bonjour nodes, registries, added by hand). Lit while
+ *              open.
+ *   DEVICE     The open one: its tree (blocks, managers, workers) and the clicked object's properties, live by
+ *              subscription. Click a writable property to set it; an API block takes a POST.
  */
 
 import { ShownTimer } from '../../src/modules/visible-loop';
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
-import { mountToolkit } from '../../NMOS-IS-04.WBSps.ca/web/toolkit';
+import { mountToolkit } from '../../src/modules/nmos';
 
+/** The TAP's address. Why: the face reads and writes /api/is12 there. */
 const DAEMON = 'http://localhost:8467';
+/** The time between two polls. Why: the tree follows the device live. */
 const POLL_MS = 2000;
 
+/** Escapes text for HTML. Why: names and values come from the network. */
 const esc = (v: unknown) =>
   String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+/** Gives a property id as "<level>p<index>". Why: the edit keys and data attributes use it. */
 const idKey = (id: any) => `${id?.level}p${id?.index}`;
-/** A property's value, short: JSON text shown as its JSON, a cut one as its preview. */
+/** Gives a property's value, short: JSON text as its JSON, a cut one as its preview. Why: one line for each property. */
 const show = (v: any): string => {
   if (v === null || v === undefined) return '—';
   if (v?._cut) return `${v.preview}… (${Math.round(v.size / 1024)} kB)`;
@@ -35,10 +43,15 @@ const show = (v: any): string => {
   return JSON.stringify(v);
 };
 
+/**
+ * The IS-12 face: the NODE module, the MODULES and HEARD racks, and the DEVICE browser.
+ *
+ * Why: the Discovery bay builds one for its IS-12 tab.
+ */
 export class Is12View {
   private d: any = null;
   private online: boolean | null = null;
-  /** the device open in the browser (its ws:// URL) and the object picked in it */
+  /** The device open in the browser (its ws:// URL) and the object picked in it. */
   private href = '';
   private oid = 1;
   private editing = '';
@@ -46,6 +59,7 @@ export class Is12View {
 
   constructor(private el: HTMLElement) {}
 
+  /** Writes the face, mounts the NMOS TOOLKIT key, and starts the poll while a module shows. Why: the bay calls it one time. */
   build(): this {
     this.el.innerHTML = `
       <section class="dv-m498 is12-tools" data-rack-break="page" data-rack-group="NMOS IS-12" aria-label="NMOS IS-12">
@@ -75,12 +89,13 @@ export class Is12View {
     this.el.addEventListener('click', (e) => this.click(e));
     this.el.addEventListener('keydown', (e) => this.keydown(e as KeyboardEvent));
     registerApiHover((el) => this.apiOf(el));
-    // polled while a module of it shows (the bay itself is display: contents in the Rack: no box to watch)
+    // Poll while a module of it shows (the bay itself is display: contents in the Rack: no box to watch).
     const timer = new ShownTimer(POLL_MS, () => this.poll());
     this.el.querySelectorAll('.is12-tools, .is12-device').forEach((m) => timer.watch(m));
     return this;
   }
 
+  /** Reads /api/is12 (with the open device), then renders. Why: the timer and each action call it. */
   private poll(): void {
     const q = this.href ? `?open=${encodeURIComponent(this.href)}` : '';
     fetch(`${DAEMON}/api/is12${q}`, { cache: 'no-store' })
@@ -89,6 +104,7 @@ export class Is12View {
       .catch(() => { this.online = false; this.d = null; this.render(); });
   }
 
+  /** POSTs to /api/is12, and renders the new state when the reply has it. Why: each key and edit writes through it. */
   private post(body: unknown): Promise<any> {
     return fetch(`${DAEMON}/api/is12`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .then((r) => r.json())
@@ -98,10 +114,12 @@ export class Is12View {
       });
   }
 
+  /** Gives an object of the open tree (the picked one by default). Why: render and edit read it. */
   private obj(oid = this.oid): any {
     return (this.d?.receive?.open?.objects ?? []).find((o: any) => o.oid === oid);
   }
 
+  /** Handles each click: keys, add, remove, open, pick, edit and POST. Why: one listener for the whole face. */
   private click(e: Event): void {
     const t = e.target as HTMLElement;
     const k = t.closest<HTMLElement>('[data-is12]')?.dataset.is12;
@@ -129,6 +147,7 @@ export class Is12View {
     }
   }
 
+  /** Enter sets the edited property (in its own type); Escape stops the edit. Why: a property is set in place. */
   private keydown(e: KeyboardEvent): void {
     const inp = e.target as HTMLInputElement;
     if (!inp.classList?.contains('is12-edit')) return;
@@ -137,7 +156,7 @@ export class Is12View {
     const prop = (this.obj()?.props ?? []).find((x: any) => idKey(x.id) === this.editing);
     if (!prop) return;
     const raw = inp.value;
-    // the property's own type: a boolean, a number, text, or null when empty and nullable
+    // The property's own type: a boolean, a number, text, or null when empty and nullable.
     let value: unknown = raw;
     if (raw === '' && prop.nullable) value = null;
     else if (prop.typeName === 'NcBoolean') value = /^(1|true|on|yes)$/i.test(raw.trim());
@@ -147,10 +166,12 @@ export class Is12View {
     this.editing = '';
   }
 
+  /** Invokes a method on the picked object. Why: an API block's Post. */
   private invoke(methodId: unknown, args: unknown): void {
     this.post({ invoke: { href: this.href, oid: this.oid, methodId, arguments: args } }).then((d) => this.result(d));
   }
 
+  /** Shows a command's result (OK or the error), then polls. Why: the user sees if a Set or Post worked. */
   private result(d: any): void {
     const r = d?.result;
     const msg = d?.error ?? (r && r.status !== 200 ? `${r.status} ${r.errorMessage ?? ''}` : '');
@@ -160,6 +181,7 @@ export class Is12View {
     this.poll();
   }
 
+  /** Opens a device in the browser ('' closes it). Why: a click on a row. */
   private open(href: string): void {
     this.href = href;
     this.oid = 1;
@@ -168,7 +190,7 @@ export class Is12View {
     this.poll();
   }
 
-  /** IS-12 modules of rows, 8 a module (the rack lays them out). */
+  /** Gives IS-12 modules of rows, 8 rows to a module (the rack lays them out). Why: the MODULES and HEARD racks. */
   private m498(label: string, rows: string[], empty: string): string {
     const chunks: string[][] = [];
     for (let i = 0; i < Math.max(1, rows.length); i += 8) chunks.push(rows.slice(i, i + 8));
@@ -179,6 +201,7 @@ export class Is12View {
     </div>`).join('');
   }
 
+  /** Writes the state into the face, only when it changed. Why: each poll and action calls it. */
   private render(): void {
     const mode = this.el.querySelector<HTMLElement>('[data-is12-mode]')!;
     if (this.online === false) {
@@ -223,9 +246,9 @@ export class Is12View {
     });
     this.el.querySelector('[data-is12-list="heard"]')!.innerHTML = this.m498('HEARD', heard, 'Listening…');
 
-    // the open device
+    // The open device.
     const title = this.el.querySelector<HTMLElement>('[data-is12-title]')!;
-    // a foot title laid out in two halves keeps its text in data-does (src/modules/foot-title.ts): written again as one
+    // A foot title in two halves keeps its text in data-does (src/modules/foot-title.ts): write it again as one.
     const setTitle = (s: string) => { if ((title.dataset.does ?? title.textContent) !== s) { title.classList.remove('does-split'); title.dataset.does = s; title.textContent = s; } };
     if (!this.href) {
       setTitle('DEVICE');
@@ -233,7 +256,7 @@ export class Is12View {
       this.el.querySelector('[data-is12-props]')!.innerHTML = '';
       return;
     }
-    // its name; the state only while it is not live
+    // Its name; the state only while it is not live.
     const label = String((rx.endpoints ?? []).find((x: any) => x.href === this.href)?.label ?? this.href).split(' · ')[0];
     const st = open?.state ?? 'connecting';
     setTitle(st === 'live' ? label : `${label} · ${st.toUpperCase()}`);
@@ -251,8 +274,8 @@ export class Is12View {
       return `<div class="is12-prop${canSet ? ' is12-rw' : ''}"${canSet ? ` data-is12-set="${k}"` : ''} title="${esc(`${k} ${p.typeName ?? 'any'}${p.sequence ? '[]' : ''}${canSet ? ' · click to set' : ' · read only'}`)}">
         <span class="is12-pname">${esc(p.name)}</span>${val}</div>`;
     }).join('');
-    // an API block takes a POST (its Post method, 3m1)
-    // only where the path takes a POST (its methods property says)
+    // An API block takes a POST (its Post method, 3m1),
+    // only where the path takes a POST (its methods property tells).
     const methods = (o.props ?? []).find((p: any) => p.name === 'methods')?.value;
     const post = (o.methods ?? []).some((m: any) => m.name === 'Post' && m.id?.level === 3 && m.id?.index === 1)
       && (!Array.isArray(methods) || methods.includes('POST'));
@@ -261,7 +284,7 @@ export class Is12View {
     this.el.querySelector('[data-is12-props]')!.innerHTML = `<div class="is12-head">${esc(o.path.join('.'))} · oid ${o.oid}</div>${props}${tools}<div class="is12-msg" data-is12-msg></div>`;
   }
 
-  /** What a control here is on the TAP, for the card a resting pointer opens. */
+  /** Tells what a control here is on the TAP, for the card that a resting pointer opens. Why: the API hover card. */
   private apiOf(el: Element): ApiTarget | null {
     if (!this.el.contains(el)) return null;
     const h = el as HTMLElement, d = h.dataset, D = this.d ?? {};

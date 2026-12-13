@@ -1,32 +1,56 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
-//! NMOS IS-12, the Tap's device control (user, 2026-12-09: "a new tab in the discovery called NMOS IS-12 … all the
-//! configuration advertisements for all the API blocks that are the module … a full IS-12 transmission system and full
-//! IS-12 receivers to view the things out there").
+//! NMOS IS-12: the Tap's device control.
 //!
-//! Transmitters (server.rs): an IS-04 v1.3 node of its own on :9014 (WBS_IS12_PORT, every interface), one IS-04
-//! device per Tap module (every plugged-in plugin), each with its IS-12 control
-//! (urn:x-nmos:control:ncp/v1.0, ws://<host>:9014/x-nmos/ncp/v1.0/<module>) and its MS-05-02 device model (model.rs):
-//! root block, device manager, class manager, one WbsApiEndpoint worker per /api path of the module, and one
-//! Wbs*Parameter object per parameter the module declares in the Tap's registry (wbs_plugin::params). Registered
-//! with a registry when one is heard (_nmos-register._tcp), else advertised peer to peer (_nmos-node._tcp).
-//! Commands, subscriptions and property-changed notifications (a subscribed endpoint's value is read once a second,
-//! only while subscribed). Post on an endpoint (a write to the Tap) only while CONTROL is on (off by default).
+//! Why: the user asked for it (user, 2026-12-09: "a new tab in the discovery called NMOS IS-12 … all the
+//! configuration advertisements for all the API blocks that are the module … a full IS-12 transmission system and
+//! full IS-12 receivers to view the things out there").
 //!
-//! Receivers (controller.rs): every IS-12 control heard (NMOS nodes on Bonjour, query APIs, URLs added by hand),
-//! and an IS-12 controller that opens one: walks its tree, reads every property, subscribes, sets and invokes.
+//! Transmitters: an IS-04 v1.3 node of its own on :9014 (WBS_IS12_PORT, on each interface). It has one IS-04 device
+//! for each Tap module (each plugged-in plugin). Each device has its IS-12 control (urn:x-nmos:control:ncp/v1.0,
+//! ws://<host>:9014/x-nmos/ncp/v1.0/<module>) and its MS-05-02 device model: root block, device manager, class
+//! manager, one WbsApiEndpoint worker for each /api path of the module, and one Wbs*Parameter object for each
+//! parameter that the module declares in the Tap's registry (wbs_plugin::params). The node registers with a registry
+//! when it hears one (_nmos-register._tcp). Else it advertises peer to peer (_nmos-node._tcp). It serves commands,
+//! subscriptions and property-changed notifications (it reads a subscribed endpoint's value one time each second, only
+//! while subscribed). A Post on an endpoint (a write to the Tap) works only while CONTROL is on (off by default).
 //!
-//! GET  /api/is12[?open=<ws url>]   {transmit, receive}; open = the controller wants that device (kept open while
-//!                                  asked for, closed 20 s after the last ask)
-//! POST /api/is12  {"advertise": bool} | {"control": bool} | {"add": url} | {"remove": url}
-//!                 | {"set": {href, oid, id: {level, index}, value}} | {"invoke": {href, oid, methodId, arguments}}
-//! Saved in is12.json beside the log. WBS_DRY_RUN=1: serves, advertises nothing (WBS_IS12_LIVE=1 advertises anyway).
-//! The install profile (wbs_common::profile): listen and local neither serve :9014 nor advertise; a live switch to
-//! them leaves the registry and stops advertising at once.
+//! Receivers: each IS-12 control heard (NMOS nodes on Bonjour, Query APIs, URLs added by hand), and an IS-12
+//! controller that opens one: it walks the tree, reads each property, subscribes, sets and invokes.
+//!
+//! - GET  /api/is12[?open=<ws url>]: {transmit, receive}. open = the controller wants that device (it stays open
+//!   while asked for, and closes 20 s after the last ask).
+//! - POST /api/is12: {"advertise": bool} | {"control": bool} | {"add": url} | {"remove": url}
+//!   | {"set": {href, oid, id: {level, index}, value}} | {"invoke": {href, oid, methodId, arguments}}.
+//!
+//! The settings are in is12.json beside the log. WBS_DRY_RUN=1: the node serves, but advertises nothing
+//! (WBS_IS12_LIVE=1 advertises in all cases). The install profile (wbs_common::profile): listen and local neither
+//! serve :9014 nor advertise; a live switch to them leaves the registry and stops the advertisement at once.
+//!
+//! Files:
+//! - lib.rs (this file): the settings, the events, the API replies, the devices list and the start.
+//! - model.rs: the MS-05-02 device model of one module (objects, Get, Set, invoke).
+//! - classes.rs: the class and datatype descriptors (the AMWA models and the Ward-Beck classes).
+//! - server.rs: the node, its devices and its HTTP listener.
+//! - host.rs: the Tap as the host of the device models.
+//! - session.rs: the IS-12 sessions, subscriptions and notifications.
+//! - registrar.rs: the registration with a registry, or the advertisement peer to peer.
+//! - finder.rs: the finder of the IS-12 controls on the network.
+//! - controller.rs: the controller of an opened device.
+//! - plugin.rs: the plugin that connects the crate to the Tap host.
 
+mod classes;
+/// The receivers' controller. Why: lib.rs and the face's API use it.
 pub mod controller;
+mod finder;
+mod host;
+/// The device model. Why: SNMP and Ember+ read the same objects (wbs_is12::model).
 pub mod model;
+/// The Tap plugin. Why: the host plugs it in.
 pub mod plugin;
+mod registrar;
+/// The transmitters. Why: SNMP and Ember+ use uuid(), href() and TapHost.
 pub mod server;
+mod session;
 pub use plugin::plug;
 
 use serde_json::{json, Map, Value};
@@ -34,37 +58,50 @@ use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use wbs_common::now_f64;
 
+/// The SDP and host-name helpers. Why: SNMP and Ember+ name the devices the same way (wbs_is12::sdp).
 pub use wbs_sdp as sdp;
 
+/// The number of events that the face's log keeps. Why: the face shows only the last events.
 const EVENTS: usize = 100;
 
+/// Gives the node's port: WBS_IS12_PORT, else 9014. Why: the listener, the resources and the finder use it.
 pub fn port() -> u16 {
     std::env::var("WBS_IS12_PORT").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(9014)
 }
 
-/// Advertise nothing: the install profile announces nothing, or a dry run (WBS_IS12_LIVE=1 advertises anyway).
+/// Tells if the node must advertise nothing: the install profile announces nothing, or a dry run (WBS_IS12_LIVE=1
+/// advertises in all cases).
+///
+/// Why: a quiet install must not show on the network.
 pub fn quiet() -> bool {
     !wbs_common::profile::announce_with(Some("WBS_IS12_LIVE"))
 }
 
-/// Do not even serve :9014: the install profile announces nothing (a dry run still serves, as before).
+/// Tells if the node must not serve :9014 at all: the install profile announces nothing (a dry run still serves).
+///
+/// Why: listen and local installs open no port.
 pub fn unserved() -> bool {
     !wbs_common::profile::gates().announce && std::env::var("WBS_IS12_LIVE").map(|v| v.trim() != "1").unwrap_or(true)
 }
 
+/// The module's settings (ADVERTISE, CONTROL, the URLs added by hand, the user labels) and its events.
+///
+/// Why: the API, the server and the controller share them through one mutex.
 pub(crate) struct State {
     pub advertise: bool,
     pub control: bool,
     pub manual: Vec<String>,
-    /// user labels set by controllers: module → oid → label
+    /// The user labels that controllers set: module → oid → label.
     pub labels: BTreeMap<String, BTreeMap<u32, String>>,
     pub events: VecDeque<(f64, String)>,
 }
 
+/// Gives the settings file (beside the log, or WBS_IS12_FILE). Why: the settings stay after a restart.
 fn save_path() -> std::path::PathBuf {
     std::env::var("WBS_IS12_FILE").map(Into::into).unwrap_or_else(|_| wbs_log::log_path().with_file_name("is12.json"))
 }
 
+/// Locks the one state, loaded from the file at the first call. Why: each file of the crate reads the settings.
 pub(crate) fn state() -> MutexGuard<'static, State> {
     static S: OnceLock<Mutex<State>> = OnceLock::new();
     S.get_or_init(|| {
@@ -92,6 +129,7 @@ pub(crate) fn state() -> MutexGuard<'static, State> {
     .unwrap_or_else(|e| e.into_inner())
 }
 
+/// Writes the settings into the file. Why: each change of a setting or a user label is kept.
 pub(crate) fn save(st: &State) {
     let v = json!({"advertise": st.advertise, "control": st.control, "manual": st.manual, "labels": st.labels});
     if let Err(e) = std::fs::write(save_path(), serde_json::to_string_pretty(&v).unwrap_or_default()) {
@@ -99,6 +137,7 @@ pub(crate) fn save(st: &State) {
     }
 }
 
+/// Logs an event, and keeps the last 100 for the face. Why: the face shows what the node and controller did.
 pub(crate) fn event(msg: String) {
     wbs_log::info("IS-12", &msg);
     let mut st = state();
@@ -108,13 +147,16 @@ pub(crate) fn event(msg: String) {
     }
 }
 
-/// IS-12's devices (GET /api/plugins): its NMOS node (:9014, an IS-04 device with an IS-12 control per Tap module)
-/// and its controller (the IS-12 controls heard, those open now). Cheap: counters and flags (no lookup, no browse).
+/// Gives IS-12's devices (GET /api/plugins): its NMOS node (:9014, an IS-04 device with an IS-12 control for each Tap
+/// module) and its controller (the IS-12 controls heard, and those open now).
+///
+/// Why: the devices list shows what this plugin runs. The call is fast: counters and flags (no lookup, no browse).
 pub fn devices() -> Vec<wbs_plugin::Device> {
     let (advertise, control) = { let st = state(); (st.advertise, st.control) };
     devices_of(server::facts(), controller::facts(), advertise, control)
 }
 
+/// Gives the two devices from their counters and flags. Why: devices() and the test use it.
 fn devices_of((served, on_air, modules, sessions): (Option<u16>, bool, usize, usize), (heard, others, opened): (usize, usize, usize), advertise: bool, control: bool) -> Vec<wbs_plugin::Device> {
     vec![
         wbs_plugin::Device {
@@ -141,7 +183,9 @@ fn devices_of((served, on_air, modules, sessions): (Option<u16>, bool, usize, us
     ]
 }
 
-/// GET /api/is12
+/// GET /api/is12: the transmitters, the receivers, the events and the switches. `open` keeps a device open.
+///
+/// Why: the IS-12 face polls it.
 pub fn status(query: &str) -> Value {
     let open = wbs_plugin::reply::qs_first(query, "open");
     if let Some(h) = &open {
@@ -156,12 +200,14 @@ pub fn status(query: &str) -> Value {
         "receive": controller::status(open.as_deref()),
         "events": events,
         "dry_run": wbs_common::dry_run(),
-        // advertising allowed now (the install profile, WBS_DRY_RUN, WBS_IS12_LIVE)
+        // True when advertising is allowed now (the install profile, WBS_DRY_RUN, WBS_IS12_LIVE).
         "announce": !quiet(),
     })
 }
 
-/// POST /api/is12
+/// POST /api/is12: ADVERTISE, CONTROL, add or remove a URL, or Set / invoke on an open device.
+///
+/// Why: the IS-12 face's keys and the controller's edits use it.
 pub fn control(body: &Map<String, Value>) -> Result<Value, String> {
     let b = |k: &str| body.get(k).and_then(|v| v.as_bool());
     if let Some(on) = b("advertise") {
@@ -215,6 +261,7 @@ pub fn control(body: &Map<String, Value>) -> Result<Value, String> {
     Ok(status(""))
 }
 
+/// Starts the server and the controller's finder. Why: plugin.rs calls it when the Tap starts the plugin.
 pub fn start() {
     server::start();
     controller::start();
