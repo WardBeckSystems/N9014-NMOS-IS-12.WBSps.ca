@@ -63,6 +63,10 @@ fn asked_lately() -> bool {
 
 /// Browses one Bonjour type, and keeps each API heard. Why: start() starts one for nodes and one for Query APIs.
 fn browse(ty: &'static str, kind: &'static str) {
+    // Local only (Tap #9): no Bonjour browse.
+    if !wbs_common::profile::receive() {
+        return;
+    }
     let Some(d) = crate::server::mdns() else { return };
     let Ok(rx) = d.browse(ty) else { return };
     while let Ok(ev) = rx.recv() {
