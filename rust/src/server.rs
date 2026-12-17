@@ -17,6 +17,7 @@ use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
+use wbs_common::guard;
 
 use crate::model::{self, Device};
 use crate::registrar::{browse_registries, mode, registrar, NODE_MDNS, REGISTERED, REGISTRY_TYPES};
@@ -163,6 +164,7 @@ fn node_answer(path: &str) -> Option<Value> {
 fn respond(s: &mut TcpStream, code: u16, ctype: &str, body: &str) {
     let reason = match code {
         200 => "OK",
+        403 => "Forbidden",
         404 => "Not Found",
         405 => "Method Not Allowed",
         _ => "Error",
@@ -210,6 +212,15 @@ fn conn(mut s: TcpStream) {
         if !known {
             let _ = s.read(&mut buf[..head.len()]);
             respond(&mut s, 404, "application/json", &json!({"code": 404, "error": format!("no IS-12 device at {path}"), "debug": null}).to_string());
+            return;
+        }
+        // A session writes, and CORS does not cover a WebSocket: no session for an unknown web page. The GETs stay open
+        // to every page, as IS-04 requires (wbs_common::guard, "The node ports", gives the reasons).
+        let hdr = |name: &str| head.lines().skip(1).find_map(|l| l.split_once(':').filter(|(k, _)| k.trim().eq_ignore_ascii_case(name)).map(|(_, v)| v.trim()));
+        if !guard::node_may_write(hdr("origin"), hdr("host"), guard::policy()) {
+            guard::log_refusal(&format!("origin {}", hdr("origin").unwrap_or_default()), "WebSocket", &format!("{path} on the IS-12 port"), &peer);
+            let _ = s.read(&mut buf[..head.len()]);
+            respond(&mut s, 403, "application/json", &json!({"code": 403, "error": "this web page may not control (WBS_ALLOW_ORIGINS)", "debug": null}).to_string());
             return;
         }
         let _ = s.set_read_timeout(None);
@@ -312,4 +323,41 @@ pub fn status(advertise: bool, control: bool) -> Value {
         "node_id": node_id(), "node": format!("http://{}:{}/x-nmos/node/v1.3/", host(), port()),
         "registration": mode(), "devices": devs,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A foreign page reads the Node API with `*` (the specification) and gets no IS-12 session; a program, a controller
+    /// whose library sends the node's own address as the Origin, and a Ward-Beck page get one.
+    #[test]
+    fn a_foreign_page_gets_no_session() {
+        devices().insert("cors".into(), Device::new("cors", &device_id("cors"), "cors", "1", &[]));
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for c in l.incoming().flatten() {
+                std::thread::spawn(move || conn(c));
+            }
+        });
+        let ask = |path: &str, origin: Option<&str>, upgrade: &str| -> String {
+            let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+            let o = origin.map(|o| format!("Origin: {o}\r\n")).unwrap_or_default();
+            write!(s, "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{o}{upgrade}\r\n").unwrap();
+            let mut b = [0u8; 1024];
+            let n = s.read(&mut b).unwrap();
+            String::from_utf8_lossy(&b[..n]).into_owned()
+        };
+        let evil = Some("https://evil.example");
+        let a = ask("/x-nmos/node/v1.3/self", evil, "");
+        assert!(a.starts_with("HTTP/1.1 200") && a.contains("Access-Control-Allow-Origin: *"), "{a}");
+        let ws = "Connection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n";
+        let open = |o: Option<&str>| ask("/x-nmos/ncp/v1.0/cors", o, ws);
+        assert!(open(evil).starts_with("HTTP/1.1 403"));
+        for o in [None, Some(format!("http://127.0.0.1:{port}").as_str()), Some("https://xtm.wbsps.ca")] {
+            let a = open(o);
+            assert!(a.starts_with("HTTP/1.1 101"), "{o:?}: {a}");
+        }
+    }
 }
