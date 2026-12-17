@@ -1,7 +1,233 @@
 # NMOS IS-12 (N9014)
 
+<!-- made:top -->
+| Module | What it does | Live module | Archive document | Core code |
+|---|---|---|---|---|
+| **N9014 NMOS IS-12 Node** | EVERY TAP MODULE AS AN IS-12 DEVICE | [#discovery-5](https://xtm.wbsps.ca/#discovery-5) | new module | [wbs-is12](https://github.com/WardBeckSystems/NMOS-IS-12.WBSps.ca/tree/main/rust/src) |
+| **N9014 NMOS IS-12 Modules** | THE TAP MODULES THAT CONTROLLERS CAN REACH | [#discovery-5](https://xtm.wbsps.ca/#discovery-5) | new module | [wbs-is12](https://github.com/WardBeckSystems/NMOS-IS-12.WBSps.ca/tree/main/rust/src) |
+| **N9014 NMOS IS-12 Heard** | THE IS-12 DEVICES ON THE NETWORK | [#discovery](https://xtm.wbsps.ca/#discovery) | new module | [wbs-is12](https://github.com/WardBeckSystems/NMOS-IS-12.WBSps.ca/tree/main/rust/src) |
+| **N9014 NMOS IS-12 Device** | THE OBJECTS AND VALUES OF ONE DEVICE | [#discovery](https://xtm.wbsps.ca/#discovery) | new module | [wbs-is12](https://github.com/WardBeckSystems/NMOS-IS-12.WBSps.ca/tree/main/rust/src) |
+<!-- /made:top -->
+
 **N9014** is the NMOS IS-12 module of the Ward-Beck console. Its number is the port of its node. In the XTM:
 NMOS → NMOS IS-12. The Ward-Beck Audio Tap's AMWA **NMOS IS-12** (Device Control & Monitoring), as a module: its face (`web/`, a tab of the XTM Discovery bay) and its Tap plugin (`rust/`, crate `wbs-is12`), together.
+
+## Front
+
+<!-- made:front -->
+<img src="docs/front.png" alt="The front of the N9014 NMOS IS-12 Node" height="420">
+<img src="docs/front-n9014-is-12-modules.png" alt="The front of the N9014 NMOS IS-12 Modules" height="420">
+<!-- /made:front -->
+
+## In its bucket
+
+<!-- made:bucket -->
+<img src="docs/bucket.png" alt="The whole bucket: DISCOVERY in the XTM" width="100%">
+<!-- /made:bucket -->
+
+## Its board
+
+<!-- made:board -->
+Hold the model number N9014 for 0.6 s: the board opens.
+
+<img src="docs/pcb.png" alt="The board: IN, GUIDE, CIRCUIT, SETTINGS, OUT" width="100%">
+<!-- /made:board -->
+
+## How to use
+
+<!-- made:use -->
+Open the XTM at [#discovery-5](https://xtm.wbsps.ca/#discovery-5) and [#discovery](https://xtm.wbsps.ca/#discovery). The [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap) must run on the same computer.
+
+**N9014 NMOS IS-12 Node**
+
+1. PUSH ADVERTISE to show the modules to controllers.
+2. PUSH CONTROL to let controllers set values.
+3. TYPE the address of a device.
+4. PUSH ADD to keep that address.
+5. WATCH PEER TO PEER or REGISTERED come on.
+
+**N9014 NMOS IS-12 Modules**
+
+1. PUSH a module in the list.
+2. WATCH its line turn green.
+3. WATCH its tree open in the wide module.
+
+**N9014 NMOS IS-12 Heard**
+
+1. WATCH the list fill with devices.
+2. PUSH a line to open that device.
+3. WATCH its line turn green. The tree opens.
+
+**N9014 NMOS IS-12 Device**
+
+1. PICK a module or device in the lists.
+2. PUSH an object in the tree.
+3. PUSH a bold property to change it.
+4. TYPE the value. Then push Enter.
+5. WATCH OK come on below the list.
+<!-- /made:use -->
+
+## Controls
+
+Each module has N9014 at the top right. The name at its foot tells them apart.
+
+| Module | Part | What it does |
+|---|---|---|
+| IS-12 NODE | ADVERTISE | Puts each Tap module on NMOS as an IS-12 device |
+| | CONTROL | Lets controllers set values and POST. Off: they can only read |
+| | TOOLKIT key | Installs, starts and stops the NMOS toolkit (it says INSTALL, LAUNCH, TOOLKIT or DOCKER) |
+| | The address box, ADD | Adds an IS-12 device (`ws://`) or an NMOS node (`http://`) by hand |
+| IS-12 MODULES | A line | Opens that Tap module in IS-12 DEVICE. Green while a controller is connected |
+| IS-12 HEARD | A line | Opens that device of the network. Green while open |
+| | × | Forgets a device added by hand |
+| IS-12 DEVICE (2 wide) | The tree | The objects of the open device. Push one to see its properties |
+| | A bold property | Push it, type the value, then push Enter. Escape stops |
+| | POST | Sends the JSON body to that API block (CONTROL must be on) |
+
+Without the Tap, IS-12 NODE shows **NO TAP**.
+
+## Ins and outs
+
+<!-- made:io -->
+In: data only, no audio; out: data only, no audio.
+<!-- /made:io -->
+
+## API
+
+<!-- made:api -->
+The Tap answers on `http://localhost:8467`. The answers below are from a Tap with no settings, cut where "…" stands. Send a body with `curl -s localhost:8467/<route> -d '<body>'`.
+
+**`GET /api/is12`**
+
+```json
+{
+  "transmit": {
+    "port": 9014,
+    "advertise": true,
+    "control": false,
+    "node_id": "da6e0e4a-022c-5f86-a607-9b563e7b551a",
+    "node": "http://192.0.2.20:9014/x-nmos/node/v1.3/",
+    "registration": { "mode": null, "registry": null },
+    "devices": [{ "…": "6 keys" }, "… 67 more"]
+  },
+  "receive": {
+    "endpoints": [],
+    "open": null,
+    "apis": [],
+    "manual": [],
+    "control_type": "urn:x-nmos:control:ncp/v1.0"
+  },
+  "events": [],
+  "dry_run": true,
+  "announce": false
+}
+```
+
+**`POST /api/is12`**. The answer is the new state, as `GET` gives it.
+
+```jsonc
+{"control":true}
+```
+<!-- /made:api -->
+
+## Hooks and handles
+
+<!-- made:hooks -->
+### DSP and engine
+
+Crate [`wbs-is12`](https://github.com/WardBeckSystems/NMOS-IS-12.WBSps.ca/tree/main/rust/src)
+
+| Public item | What it does |
+|---|---|
+| `fn facts() -> (usize, usize, usize)` (`controller`) | Gives the controller for GET /api/plugins: (controls heard, of them on other hosts, open now). |
+| `fn want(href: &str)` (`controller`) | Marks `href` as wanted by the page, and opens it when it is not open (or tries again 5 s after a drop). |
+| `fn command(href: &str, oid: u32, method: Value, args: Value) -> Result<Value, String>` (`controller`) | Sends a command from the page to an open device, and gives its result (max. 5 s). |
+| `fn status(opened: Option<&str>) -> Value` (`controller`) | Gives the receivers for GET /api/is12: the endpoints, the open tree, the APIs and the URLs added by hand. |
+| `fn plug()` (`plugin`) | Registers the IS-12 plugin with the host. |
+| `fn quiet() -> bool` | Tells if the node must advertise nothing: the install profile announces nothing, or a dry run (WBS_IS12_LIVE=1 advertises in all cases). |
+| `fn unserved() -> bool` | Tells if the node must not serve :9014 at all: the install profile announces nothing (a dry run still serves). |
+| `fn devices() -> Vec<wbs_plugin::Device>` | Gives IS-12's devices (GET /api/plugins): its NMOS node (:9014, an IS-04 device with an IS-12 control for each Tap module) and its controller (the IS-12 … |
+| `fn status(query: &str) -> Value` | GET /api/is12: the transmitters, the receivers, the events and the switches. |
+| `fn control(body: &Map<String, Value>) -> Result<Value, String>` | POST /api/is12: ADVERTISE, CONTROL, add or remove a URL, or Set / invoke on an open device. |
+| `fn start()` | Starts the server and the controller's finder. |
+
+### Face
+
+| Export | File | What it is |
+|---|---|---|
+| `class Is12View` | [web/index.ts](web/index.ts) | The IS-12 face: the NODE module, the MODULES and HEARD buckets, and the DEVICE browser. |
+
+`data-*` handles (the code looks for them): `data-does`, `data-is12`, `data-is12-act`, `data-is12-body`, `data-is12-list`, `data-is12-mode`, `data-is12-oid`, `data-is12-open`, `data-is12-props`, `data-is12-rm`, `data-is12-set`, `data-is12-title`, `data-is12-tree`, `data-is12-url`, `data-nmos-kit`.
+
+`data-*` marks (the face writes them; the XTM's shell or CSS reads them): `data-is12-msg`, `data-rack-break`, `data-rack-group`, `data-rack-units`.
+<!-- /made:hooks -->
+
+## Build with it
+
+<!-- made:build -->
+The crate `wbs-is12` is a member of the workspace of the [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap), where this repo is `modules/NMOS-IS-12.WBSps.ca`. It builds there, not alone. Another crate of the workspace uses it with:
+
+```toml
+[dependencies]
+wbs-is12 = { path = "../../NMOS-IS-12.WBSps.ca/rust" }
+```
+
+The example [rust/examples/use_it.rs](rust/examples/use_it.rs):
+
+```rust
+//! The IS-12 device of one module, read as a controller reads it. No network: start() is what serves the node on :9014.
+use serde_json::{json, Value};
+use wbs_is12::model::{Device, Host};
+
+struct Demo;
+impl Host for Demo {
+    fn get(&self, path: &str) -> Option<Result<Value, String>> { (path == "/api/demo").then(|| Ok(json!({"on": true}))) }
+    fn post(&self, _path: &str, _body: &Value) -> Option<Result<Value, String>> { None }
+    fn control(&self) -> bool { false } // read only, as CONTROL off
+}
+
+fn main() {
+    let dev = Device::new("demo", "00000000-0000-0000-0000-000000000000", "1", "1.0", &[("/api/demo", true, false)]);
+    for o in dev.objs.values() { println!("oid {} {} {:?}", o.oid, o.role, o.class_id); }
+    println!("path  {}", dev.get(4, (3, 1), &Demo).unwrap()); // 3p1: the path of the API block
+    println!("value {}", dev.get(4, (3, 3), &Demo).unwrap()); // 3p3: what its GET answers
+}
+```
+
+Build and test:
+
+```sh
+git clone --recurse-submodules https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap && cd Ward-Beck-Audio-Tap
+cargo test -p wbs-is12
+cargo run -p wbs-is12 --example use_it
+
+# the face, in the XTM
+git clone --recurse-submodules https://github.com/WardBeckSystems/XTM.WBSps.ca && cd XTM.WBSps.ca
+npm install && npx vite
+```
+<!-- /made:build -->
+
+## Reuse it
+
+<!-- made:reuse -->
+- **As a Tap plugin**: `wbs-is12` plugs into the Audio Tap. Put it in the dependencies of `host/`; the host finds its `plug()`. Leave it out, and the Tap runs without it.
+- **As a face**: the XTM mounts this repo as `NMOS-IS-12.WBSps.ca/`. The face imports the parts that it shares (the module shell, the dot screens) from the `src/` of the XTM, so it runs inside the XTM or a page with that folder. The XTM uses it so (`src/views/discovery-view.ts`):
+
+  ```ts
+  import { Is12View } from '../../NMOS-IS-12.WBSps.ca/web';
+  ```
+- **Licence**: Apache 2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)). Keep the notices. Ward-Beck Systems is a trademark; the licence does not cover the name.
+<!-- /made:reuse -->
+
+## Test
+
+<!-- made:test -->
+The tests and the procedure by hand: [TEST.md](TEST.md). From the XTM's folder:
+
+```sh
+node tools/module-test.mjs NMOS-IS-12.WBSps.ca
+```
+<!-- /made:test -->
 
 ## Transmitters: every Tap module an IS-12 device
 
@@ -25,25 +251,6 @@ NMOS → NMOS IS-12. The Ward-Beck Audio Tap's AMWA **NMOS IS-12** (Device Contr
 - Finds IS-12 controls on NMOS nodes (Bonjour), on query APIs (`_nmos-query._tcp`), on this Tap, and on URLs added by hand (`ws://…` endpoints, `http://…` nodes or registries).
 - Opens one, walks it with `GetMemberDescriptors(recurse)`, reads `GetControlClass(includeInherited)` for every class, reads every property, subscribes to every object and keeps the notifications. Sets writable properties and invokes methods.
 - Checked against AMWA's `nmos-device-control-mock`: the whole tree and every property read, and a gain set.
-
-## Controls
-
-Each module has N9014 at the top right. The name at its foot tells them apart.
-
-| Module | Part | What it does |
-|---|---|---|
-| IS-12 NODE | ADVERTISE | Puts each Tap module on NMOS as an IS-12 device |
-| | CONTROL | Lets controllers set values and POST. Off: they can only read |
-| | TOOLKIT key | Installs, starts and stops the NMOS toolkit (it says INSTALL, LAUNCH, TOOLKIT or DOCKER) |
-| | The address box, ADD | Adds an IS-12 device (`ws://`) or an NMOS node (`http://`) by hand |
-| IS-12 MODULES | A line | Opens that Tap module in IS-12 DEVICE. Green while a controller is connected |
-| IS-12 HEARD | A line | Opens that device of the network. Green while open |
-| | × | Forgets a device added by hand |
-| IS-12 DEVICE (2 wide) | The tree | The objects of the open device. Push one to see its properties |
-| | A bold property | Push it, type the value, then push Enter. Escape stops |
-| | POST | Sends the JSON body to that API block (CONTROL must be on) |
-
-Without the Tap, IS-12 NODE shows **NO TAP**.
 
 ## Use it in your own work
 
@@ -92,5 +299,7 @@ The face takes the NMOS TOOLKIT key from NMOS-IS-04 through the XTM shell file `
 
 - Tap: `modules/NMOS-IS-12.WBSps.ca` (`rust/` is a workspace member, `wbs_is12::plug()` in `host/src/main.rs`).
 - XTM: `NMOS-IS-12.WBSps.ca/`. `Is12View` mounts in `src/views/discovery-view.ts` (bucket page "NMOS IS-12"); `web/is12.css` is imported in `css/xtm.css`.
+
+## Licence
 
 © 2016 Tony Kuzub. Ward-Beck Systems is a trademark. See LICENSE.
