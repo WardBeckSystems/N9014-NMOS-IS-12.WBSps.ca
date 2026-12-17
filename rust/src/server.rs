@@ -345,9 +345,15 @@ mod tests {
             let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
             let o = origin.map(|o| format!("Origin: {o}\r\n")).unwrap_or_default();
             write!(s, "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{o}{upgrade}\r\n").unwrap();
-            let mut b = [0u8; 1024];
-            let n = s.read(&mut b).unwrap();
-            String::from_utf8_lossy(&b[..n]).into_owned()
+            // The answer can come in pieces: read to the end of its header.
+            let (mut got, mut b) = (Vec::new(), [0u8; 1024]);
+            while !got.windows(4).any(|w| w == b"\r\n\r\n") {
+                match s.read(&mut b).unwrap() {
+                    0 => break,
+                    n => got.extend_from_slice(&b[..n]),
+                }
+            }
+            String::from_utf8_lossy(&got).into_owned()
         };
         let evil = Some("https://evil.example");
         let a = ask("/x-nmos/node/v1.3/self", evil, "");
