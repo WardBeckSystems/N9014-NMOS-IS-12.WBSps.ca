@@ -15,7 +15,7 @@ use std::time::Duration;
 use tungstenite::{Message, WebSocket};
 
 use crate::host::{reply_json, FrameHost, TapHost};
-use crate::model::{self, Host};
+use crate::model::{self, Host, Kind};
 use crate::server::devices;
 use crate::state;
 
@@ -76,7 +76,7 @@ fn notification(oid: u32, id: (u32, u32), value: &Value) -> Value {
 /// Sends property-changed notifications to each session of `module` that subscribed to the object.
 ///
 /// Why: IS-12 controllers follow changes by notification.
-fn notify(module: &str, changes: &[(u32, (u32, u32), Value)]) {
+pub(crate) fn notify(module: &str, changes: &[(u32, (u32, u32), Value)]) {
     if changes.is_empty() {
         return;
     }
@@ -122,7 +122,12 @@ fn handle_text(module: &str, text: &str, subs: &Arc<Mutex<HashSet<u32>>>) -> Vec
                     if let Some(d) = all.get_mut(module) {
                         for (oid, _, _) in &changes {
                             if let Some(o) = dev.objs.get(oid) {
-                                d.objs.insert(*oid, o.clone());
+                                let mut o = o.clone();
+                                // A block keeps its present members: the device can have grown since the copy was made.
+                                if let Some(Kind::Block(m)) = d.objs.get(oid).map(|o| &o.kind) {
+                                    o.kind = Kind::Block(m.clone());
+                                }
+                                d.objs.insert(*oid, o);
                             }
                         }
                     }
