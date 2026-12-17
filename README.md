@@ -40,7 +40,7 @@ Open the XTM at [#discovery-5](https://xtm.wbsps.ca/#discovery-5) and [#discover
 
 **N9014 NMOS IS-12 Node**
 
-1. PUSH ADVERTISE to show the modules to controllers.
+1. PUSH ADVERTISE until it lights: controllers see it.
 2. PUSH CONTROL to let controllers set values.
 3. TYPE the address of a device.
 4. PUSH ADD to keep that address.
