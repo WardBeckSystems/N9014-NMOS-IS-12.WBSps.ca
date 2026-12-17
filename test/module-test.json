@@ -1,6 +1,6 @@
 {
   "views": [
-    {"view": "discovery", "page": {"#dvIs12 .is12-tools": 1, "#dvIs12 .is12-device": 1}, "text": ["N9014"]}
+    {"view": "discovery", "tab": "NMOS IS-12", "minModules": 2, "models": ["N9014"], "selectors": {"#dvIs12 > .is12-tools": 1, "#dvIs12 > .is12-device": 1}}
   ],
   "rust": {"crates": ["wbs-is12"]},
   "api": [

@@ -12,7 +12,7 @@
       "engine": { "plugin": "is12", "device": "node" },
       "io": { "in": "data", "out": "data" },
       "guide": [
-        "PUSH ADVERTISE to show the modules on NMOS.",
+        "PUSH ADVERTISE to show the modules to controllers.",
         "PUSH CONTROL to let controllers set values.",
         "TYPE the address of a device.",
         "PUSH ADD to keep that address.",

@@ -36,3 +36,4 @@
 /* the keys in the module's ink: on the plate, and on the card in the properties */
 .is12-tools .dv-btn { color: var(--wbs-ink, #e6eaee); border-color: currentColor; }
 .is12-props .dv-btn { color: var(--wbs-strip-ink, #111); border-color: var(--wbs-strip-edge, #9a968a); }
+.is12-rack .dv-x { color: var(--wbs-strip-ink, #111); border-color: var(--wbs-strip-edge, #9a968a); }
