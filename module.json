@@ -8,7 +8,7 @@
       "view": "discovery",
       "archive": null,
       "from": null,
-      "core": { "repo": "WardBeckSystems/NMOS-IS-12.WBSps.ca", "path": "rust/src", "crate": "wbs-is12" },
+      "core": { "repo": "WardBeckSystems/N9014-NMOS-IS-12.WBSps.ca", "path": "rust/src", "crate": "wbs-is12" },
       "engine": { "plugin": "is12", "device": "node" },
       "io": { "in": "data", "out": "data" },
       "guide": [
@@ -27,7 +27,7 @@
       "view": "discovery",
       "archive": null,
       "from": null,
-      "core": { "repo": "WardBeckSystems/NMOS-IS-12.WBSps.ca", "path": "rust/src", "crate": "wbs-is12" },
+      "core": { "repo": "WardBeckSystems/N9014-NMOS-IS-12.WBSps.ca", "path": "rust/src", "crate": "wbs-is12" },
       "engine": { "plugin": "is12", "device": "node" },
       "io": { "in": "data", "out": "data" },
       "guide": [
@@ -44,7 +44,7 @@
       "view": "discovery",
       "archive": null,
       "from": null,
-      "core": { "repo": "WardBeckSystems/NMOS-IS-12.WBSps.ca", "path": "rust/src", "crate": "wbs-is12" },
+      "core": { "repo": "WardBeckSystems/N9014-NMOS-IS-12.WBSps.ca", "path": "rust/src", "crate": "wbs-is12" },
       "engine": { "plugin": "is12", "device": "controller" },
       "io": { "in": "data", "out": "data" },
       "guide": [
@@ -60,7 +60,7 @@
       "view": "discovery",
       "archive": null,
       "from": null,
-      "core": { "repo": "WardBeckSystems/NMOS-IS-12.WBSps.ca", "path": "rust/src", "crate": "wbs-is12" },
+      "core": { "repo": "WardBeckSystems/N9014-NMOS-IS-12.WBSps.ca", "path": "rust/src", "crate": "wbs-is12" },
       "engine": { "plugin": "is12", "device": "controller" },
       "io": { "in": "data", "out": "data" },
       "guide": [

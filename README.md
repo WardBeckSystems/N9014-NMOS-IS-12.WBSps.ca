@@ -3,10 +3,10 @@
 <!-- made:top -->
 | Module | What it does | Live module | Archive document | Core code |
 |---|---|---|---|---|
-| **N9014 NMOS IS-12 Node** | EVERY TAP MODULE AS AN IS-12 DEVICE | [#discovery-5](https://xtm.wbsps.ca/#discovery-5) | new module | [wbs-is12](https://github.com/WardBeckSystems/NMOS-IS-12.WBSps.ca/tree/main/rust/src) |
-| **N9014 NMOS IS-12 Modules** | THE TAP MODULES THAT CONTROLLERS CAN REACH | [#discovery-5](https://xtm.wbsps.ca/#discovery-5) | new module | [wbs-is12](https://github.com/WardBeckSystems/NMOS-IS-12.WBSps.ca/tree/main/rust/src) |
-| **N9014 NMOS IS-12 Heard** | THE IS-12 DEVICES ON THE NETWORK | [#discovery](https://xtm.wbsps.ca/#discovery) | new module | [wbs-is12](https://github.com/WardBeckSystems/NMOS-IS-12.WBSps.ca/tree/main/rust/src) |
-| **N9014 NMOS IS-12 Device** | THE OBJECTS AND VALUES OF ONE DEVICE | [#discovery](https://xtm.wbsps.ca/#discovery) | new module | [wbs-is12](https://github.com/WardBeckSystems/NMOS-IS-12.WBSps.ca/tree/main/rust/src) |
+| **N9014 NMOS IS-12 Node** | EVERY TAP MODULE AS AN IS-12 DEVICE | [#discovery-5](https://xtm.wbsps.ca/#discovery-5) | new module | [wbs-is12](https://github.com/WardBeckSystems/N9014-NMOS-IS-12.WBSps.ca/tree/main/rust/src) |
+| **N9014 NMOS IS-12 Modules** | THE TAP MODULES THAT CONTROLLERS CAN REACH | [#discovery-5](https://xtm.wbsps.ca/#discovery-5) | new module | [wbs-is12](https://github.com/WardBeckSystems/N9014-NMOS-IS-12.WBSps.ca/tree/main/rust/src) |
+| **N9014 NMOS IS-12 Heard** | THE IS-12 DEVICES ON THE NETWORK | [#discovery](https://xtm.wbsps.ca/#discovery) | new module | [wbs-is12](https://github.com/WardBeckSystems/N9014-NMOS-IS-12.WBSps.ca/tree/main/rust/src) |
+| **N9014 NMOS IS-12 Device** | THE OBJECTS AND VALUES OF ONE DEVICE | [#discovery](https://xtm.wbsps.ca/#discovery) | new module | [wbs-is12](https://github.com/WardBeckSystems/N9014-NMOS-IS-12.WBSps.ca/tree/main/rust/src) |
 <!-- /made:top -->
 
 **N9014** is the NMOS IS-12 module of the Ward-Beck console. Its number is the port of its node. In the XTM:
@@ -135,7 +135,7 @@ The Tap answers on `http://localhost:8467`. The answers below are from a Tap wit
 <!-- made:hooks -->
 ### DSP and engine
 
-Crate [`wbs-is12`](https://github.com/WardBeckSystems/NMOS-IS-12.WBSps.ca/tree/main/rust/src)
+Crate [`wbs-is12`](https://github.com/WardBeckSystems/N9014-NMOS-IS-12.WBSps.ca/tree/main/rust/src)
 
 | Public item | What it does |
 |---|---|
@@ -235,7 +235,7 @@ node tools/module-test.mjs NMOS-IS-12.WBSps.ca
 - Registered with a registry when one is heard (`_nmos-register._tcp`, heartbeats, fail-over), else advertised peer to peer (`_nmos-node._tcp`).
 - The MS-05-02 device model: root block (oid 1), NcDeviceManager (2), NcClassManager (3), then one **WbsApiEndpoint** worker (class `[1, 2, 0, 1]`) per `/api` path of the module. Its properties: `path` (3p1), `methods` (3p2), `value` (3p3, what GET answers, as JSON text), `lastResult` (3p4). Its method: `Post` (3m1, a JSON body to the path).
 - Then one object per **parameter** of the module (the Tap's registry, `/api/params`): `WbsBoolParameter` `[1, 2, 0, 2]` (value NcBoolean), `WbsNumberParameter` `[1, 2, 0, 3]` (value NcFloat64, `minimum` 3p5, `maximum` 3p6, `step` 3p7, `unit` 3p8), `WbsStringParameter` `[1, 2, 0, 4]` (value NcString, enum `options` 3p5), `WbsActionParameter` `[1, 2, 0, 5]` (method `Fire` 3m1). Each: `path` 3p1, `label` 3p2, `value` 3p3, `onAir` 3p4; its role is the path with `-` (`faders-3-level`). Set on `value` (or Fire) writes through the module's own POST, only while CONTROL is on; a subscribed parameter notifies when its value changes.
-- In the `bcp008` module's device: AMWA **BCP-008** status monitors ([NMOS-BCP-008.WBSps.ca](https://github.com/WardBeckSystems/NMOS-BCP-008.WBSps.ca), the GENERATOR). It holds a block per group (receivers, senders, modules, buckets), with an NcReceiverMonitor `[1, 2, 2, 1]`, NcSenderMonitor `[1, 2, 2, 2]` or NcStatusMonitor `[1, 2, 2]` in each, its touchpoint the IS-04 resource it watches.
+- In the `bcp008` module's device: AMWA **BCP-008** status monitors ([NMOS-BCP-008.WBSps.ca](https://github.com/WardBeckSystems/N708-NMOS-BCP-008.WBSps.ca), the GENERATOR). It holds a block per group (receivers, senders, modules, buckets), with an NcReceiverMonitor `[1, 2, 2, 1]`, NcSenderMonitor `[1, 2, 2, 2]` or NcStatusMonitor `[1, 2, 2]` in each, its touchpoint the IS-04 resource it watches.
   - The values are the bcp008 module's. While a controller has the device open, the objects follow its list every second, and each key keeps its oid.
   - `statusReportingDelay` and `autoResetCountersAndMessages` can be Set, and the counter methods and `ResetCountersAndMessages` can be invoked.
   - The classes and datatypes are AMWA's monitoring feature set (`nmos-control-feature-sets/monitoring/models`, bundled with the MS-05-02 ones).
