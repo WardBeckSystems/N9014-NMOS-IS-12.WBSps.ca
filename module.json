@@ -1,0 +1,75 @@
+{
+  "modules": [
+    {
+      "model": "N9014",
+      "name": "NMOS IS-12 Node",
+      "foot": "IS-12 NODE",
+      "does": "EVERY TAP MODULE AS AN IS-12 DEVICE",
+      "view": "discovery",
+      "archive": null,
+      "from": null,
+      "core": { "repo": "WardBeckSystems/NMOS-IS-12.WBSps.ca", "path": "rust/src", "crate": "wbs-is12" },
+      "engine": { "plugin": "is12", "device": "node" },
+      "io": { "in": "data", "out": "data" },
+      "guide": [
+        "PUSH ADVERTISE to show the modules on NMOS.",
+        "PUSH CONTROL to let controllers set values.",
+        "TYPE the address of a device.",
+        "PUSH ADD to keep that address.",
+        "WATCH PEER TO PEER or REGISTERED come on."
+      ]
+    },
+    {
+      "model": "N9014",
+      "name": "NMOS IS-12 Modules",
+      "foot": "IS-12 MODULES",
+      "does": "THE TAP MODULES THAT CONTROLLERS CAN REACH",
+      "view": "discovery",
+      "archive": null,
+      "from": null,
+      "core": { "repo": "WardBeckSystems/NMOS-IS-12.WBSps.ca", "path": "rust/src", "crate": "wbs-is12" },
+      "engine": { "plugin": "is12", "device": "node" },
+      "io": { "in": "data", "out": "data" },
+      "guide": [
+        "PUSH a module in the list.",
+        "WATCH its line turn green.",
+        "WATCH its tree open in the wide module."
+      ]
+    },
+    {
+      "model": "N9014",
+      "name": "NMOS IS-12 Heard",
+      "foot": "IS-12 HEARD",
+      "does": "THE IS-12 DEVICES ON THE NETWORK",
+      "view": "discovery",
+      "archive": null,
+      "from": null,
+      "core": { "repo": "WardBeckSystems/NMOS-IS-12.WBSps.ca", "path": "rust/src", "crate": "wbs-is12" },
+      "engine": { "plugin": "is12", "device": "controller" },
+      "io": { "in": "data", "out": "data" },
+      "guide": [
+        "WATCH the list fill with devices.",
+        "PUSH a line to open that device.",
+        "WATCH its line turn green. The tree opens."
+      ]
+    },
+    {
+      "model": "N9014",
+      "name": "NMOS IS-12 Device",
+      "does": "THE OBJECTS AND VALUES OF ONE DEVICE",
+      "view": "discovery",
+      "archive": null,
+      "from": null,
+      "core": { "repo": "WardBeckSystems/NMOS-IS-12.WBSps.ca", "path": "rust/src", "crate": "wbs-is12" },
+      "engine": { "plugin": "is12", "device": "controller" },
+      "io": { "in": "data", "out": "data" },
+      "guide": [
+        "PICK a module or device in the lists.",
+        "PUSH an object in the tree.",
+        "PUSH a bold property to change it.",
+        "TYPE the value. Then push Enter.",
+        "WATCH OK come on below the list."
+      ]
+    }
+  ]
+}

@@ -1,6 +1,7 @@
-# NMOS IS-12 · WBSps.ca
+# NMOS IS-12 (N9014)
 
-The Ward-Beck Audio Tap's AMWA **NMOS IS-12** (Device Control & Monitoring), as a module: its face (`web/`, a tab of the XTM Discovery bay) and its Tap plugin (`rust/`, crate `wbs-is12`), together.
+**N9014** is the NMOS IS-12 module of the Ward-Beck console. Its number is the port of its node. In the XTM:
+NMOS → NMOS IS-12. The Ward-Beck Audio Tap's AMWA **NMOS IS-12** (Device Control & Monitoring), as a module: its face (`web/`, a tab of the XTM Discovery bay) and its Tap plugin (`rust/`, crate `wbs-is12`), together.
 
 ## Transmitters: every Tap module an IS-12 device
 
@@ -25,6 +26,34 @@ The Ward-Beck Audio Tap's AMWA **NMOS IS-12** (Device Control & Monitoring), as 
 - Opens one, walks it with `GetMemberDescriptors(recurse)`, reads `GetControlClass(includeInherited)` for every class, reads every property, subscribes to every object and keeps the notifications. Sets writable properties and invokes methods.
 - Checked against AMWA's `nmos-device-control-mock`: the whole tree and every property read, and a gain set.
 
+## Controls
+
+Each module has N9014 at the top right. The name at its foot tells them apart.
+
+| Module | Part | What it does |
+|---|---|---|
+| IS-12 NODE | ADVERTISE | Puts each Tap module on NMOS as an IS-12 device |
+| | CONTROL | Lets controllers set values and POST. Off: they can only read |
+| | TOOLKIT key | Installs, starts and stops the NMOS toolkit (it says INSTALL, LAUNCH, TOOLKIT or DOCKER) |
+| | The address box, ADD | Adds an IS-12 device (`ws://`) or an NMOS node (`http://`) by hand |
+| IS-12 MODULES | A line | Opens that Tap module in IS-12 DEVICE. Green while a controller is connected |
+| IS-12 HEARD | A line | Opens that device of the network. Green while open |
+| | × | Forgets a device added by hand |
+| IS-12 DEVICE (2 wide) | The tree | The objects of the open device. Push one to see its properties |
+| | A bold property | Push it, type the value, then push Enter. Escape stops |
+| | POST | Sends the JSON body to that API block (CONTROL must be on) |
+
+Without the Tap, IS-12 NODE shows **NO TAP**.
+
+## Use it in your own work
+
+- **As a device to control:** open `ws://<host>:9014/x-nmos/ncp/v1.0/<module>` with any IS-12 controller.
+- **As a controller:** `GET /api/is12?open=<ws url>` gives the whole tree of a device, and `POST /api/is12 {"set": …}`
+  sets a property.
+- **As a crate:** `wbs-is12` builds in the workspace of the Ward-Beck Audio Tap. A new Tap module is an IS-12 device
+  with no code of its own. [rust/examples/use_it.rs](rust/examples/use_it.rs) makes one device and reads it:
+  `cargo run -p wbs-is12 --example use_it`.
+
 ## API (on the Tap, `localhost:8467`)
 
     GET  /api/is12[?open=<ws url>]   {transmit, receive, events}; open = keep that device open (20 s after the last ask)
@@ -46,14 +75,16 @@ Saved in `is12.json` beside the Tap's log. With `WBS_DRY_RUN=1` it serves but ad
 | `rust/src/finder.rs` | The finder of the IS-12 controls on the network. |
 | `rust/src/controller.rs` | The controller of an opened device: walk, subscribe, set, invoke. |
 | `rust/src/plugin.rs` | The Tap plugin (`/api/is12`). |
+| `rust/examples/use_it.rs` | The example: one module's device, read as a controller reads it. |
 | `rust/build.rs` | Writes the endpoint catalogue. |
+| `web/index.ts` | The face (`Is12View`): NODE, MODULES, HEARD and the DEVICE browser. |
+| `web/is12.css` | The face's styles. |
+| `module.json` | The cards: model, name, engine and guide of each face. |
+| `TEST.md`, `test/module-test.json` | The tests. |
 
 The MS-05-02 device model (objects, Get, Set, invoke, BCP-008 monitor blocks), its class and datatype descriptors and
 the stable ids are the library `wbs-nmos-model` (the Tap's `utils/nmos-model`), so that SNMP and Ember+ read the same
 objects without a dependency on this plugin (Ward-Beck-Audio-Tap #19). `lib.rs` re-exports it as `wbs_is12::model`.
-| `web/index.ts` | The face (`Is12View`): NODE, MODULES, HEARD and the DEVICE browser. |
-| `web/is12.css` | The face's styles. |
-| `TEST.md`, `test/module-test.json` | The tests. |
 
 The face takes the NMOS TOOLKIT key from NMOS-IS-04 through the XTM shell file `src/modules/nmos.ts`.
 

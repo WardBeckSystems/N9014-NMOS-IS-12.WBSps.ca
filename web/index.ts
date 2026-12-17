@@ -7,7 +7,9 @@
  * IS-12 receivers to view the things out there"). The TAP does the work (GET / POST /api/is12, this repo's rust/).
  * The Discovery bay of the XTM mounts it.
  *
- *   IS-12      ADVERTISE: each module on NMOS (registered, else peer to peer). CONTROL: controllers can Post to the
+ * Each module shows its model number N9014 (the port of the node) at the top right, and IS-12 with its name at the foot:
+ *
+ *   NODE       ADVERTISE: each module on NMOS (registered, else peer to peer). CONTROL: controllers can Post to the
  *              TAP's API (off: read only). Add a ws:// IS-12 URL or an http:// NMOS node / Query API by hand.
  *   MODULES    The transmitters: one IS-12 device for each TAP module; its API blocks are its objects. Lit while a
  *              controller is connected. Click: opens it in the browser below (the TAP's own controller).
@@ -57,6 +59,8 @@ export class Is12View {
   private oid = 1;
   private editing = '';
   private key = '';
+  /** The answer of the last Set or Post on the open object. Why: the poll after it draws the object again. */
+  private msg = { text: '', bad: false };
 
   constructor(private el: HTMLElement) {}
 
@@ -64,7 +68,7 @@ export class Is12View {
   build(): this {
     this.el.innerHTML = `
       <section class="dv-m498 is12-tools" data-rack-break="page" data-rack-group="NMOS IS-12" aria-label="NMOS IS-12">
-        <div class="dv-m498-top"><span>WBS</span><i class="dv-screw"></i><span>IS-12</span></div><div class="wbs-mod-does">NODE</div>
+        <div class="dv-m498-top"><span>WBS</span><i class="dv-screw"></i><span>N9014</span></div><div class="wbs-mod-does">IS-12 NODE</div>
         <div class="is12-keys">
           <button type="button" class="dv-key" data-is12="advertise" title="Every TAP module on NMOS as an IS-12 device">ADVERTISE</button>
           <button type="button" class="dv-key" data-is12="control" title="Controllers may POST to the TAP's API (off: read only)">CONTROL</button>
@@ -81,7 +85,7 @@ export class Is12View {
       <div class="dv-rack is12-rack" data-is12-list="mine"></div>
       <div class="dv-rack is12-rack" data-is12-list="heard"></div>
       <section class="dv-m498 is12-device" data-rack-units="2" style="--rack-units:2" aria-label="The open IS-12 device">
-        <div class="dv-m498-top"><span>WBS</span><i class="dv-screw"></i><span>IS-12</span></div><div class="wbs-mod-does" data-is12-title>DEVICE</div>
+        <div class="dv-m498-top"><span>WBS</span><i class="dv-screw"></i><span>N9014</span></div><div class="wbs-mod-does" data-is12-title>IS-12 DEVICE</div>
         <div class="is12-tree" data-is12-tree></div>
         <div class="is12-props" data-is12-props></div>
         <i class="dv-screw dv-screw-bottom"></i>
@@ -139,7 +143,7 @@ export class Is12View {
     const row = t.closest<HTMLElement>('[data-is12-open]')?.dataset.is12Open;
     if (row !== undefined) { this.open(this.href === row ? '' : row); return; }
     const o = t.closest<HTMLElement>('[data-is12-oid]')?.dataset.is12Oid;
-    if (o) { this.oid = +o; this.editing = ''; this.key = ''; this.render(); return; }
+    if (o) { this.oid = +o; this.msg = { text: '', bad: false }; this.editing = ''; this.key = ''; this.render(); return; }
     const p = t.closest<HTMLElement>('[data-is12-set]')?.dataset.is12Set;
     if (p && this.editing !== p) { this.editing = p; this.key = ''; this.render(); this.el.querySelector<HTMLInputElement>('.is12-edit')?.focus(); return; }
     if (act === 'post') {
@@ -176,8 +180,7 @@ export class Is12View {
   private result(d: any): void {
     const r = d?.result;
     const msg = d?.error ?? (r && r.status !== 200 ? `${r.status} ${r.errorMessage ?? ''}` : '');
-    const s = this.el.querySelector<HTMLElement>('[data-is12-msg]');
-    if (s) { s.textContent = msg || 'OK'; s.classList.toggle('dv-bad', !!msg); }
+    this.msg = { text: msg || 'OK', bad: !!msg };
     this.key = '';
     this.poll();
   }
@@ -186,17 +189,18 @@ export class Is12View {
   private open(href: string): void {
     this.href = href;
     this.oid = 1;
+    this.msg = { text: '', bad: false };
     this.editing = '';
     this.key = '';
     this.poll();
   }
 
-  /** Gives IS-12 modules of rows, 8 rows to a module (the rack lays them out). Why: the MODULES and HEARD racks. */
+  /** Gives N9014 modules of rows, 8 rows to a module (the rack lays them out). Why: the MODULES and HEARD racks. */
   private m498(label: string, rows: string[], empty: string): string {
     const chunks: string[][] = [];
     for (let i = 0; i < Math.max(1, rows.length); i += 8) chunks.push(rows.slice(i, i + 8));
     return chunks.map((c, i) => `<div class="dv-m498">
-      <div class="dv-m498-top"><span>WBS</span><i class="dv-screw"></i><span>IS-12</span></div><div class="wbs-mod-does">${label}${chunks.length > 1 ? ` ${i + 1}` : ''}</div>
+      <div class="dv-m498-top"><span>WBS</span><i class="dv-screw"></i><span>N9014</span></div><div class="wbs-mod-does">IS-12 ${label}${chunks.length > 1 ? ` ${i + 1}` : ''}</div>
       <div class="dv-m498-body">${c.length ? c.join('') : `<div class="dv-empty">${empty}</div>`}</div>
       <i class="dv-screw dv-screw-bottom"></i>
     </div>`).join('');
@@ -212,6 +216,9 @@ export class Is12View {
     }
     const d = this.d;
     if (!d) return;
+    // A value or a POST body that the user types stays: no poll draws over it.
+    const at = document.activeElement;
+    if (this.key && at?.matches('input, textarea') && at.closest('[data-is12-props]')) return;
     const tx = d.transmit ?? {}, rx = d.receive ?? {}, open = rx.open;
     const key = JSON.stringify([tx.advertise, tx.control, tx.registration, tx.port, tx.devices?.map((x: any) => [x.module, x.sessions?.length, x.blocks?.length]),
       rx.endpoints?.map((x: any) => x.href), rx.manual, this.href, this.oid, this.editing, open?.state, open?.notifications, open?.objects?.length,
@@ -252,7 +259,7 @@ export class Is12View {
     // A foot title in two halves keeps its text in data-does (src/modules/foot-title.ts): write it again as one.
     const setTitle = (s: string) => { if ((title.dataset.does ?? title.textContent) !== s) { title.classList.remove('does-split'); title.dataset.does = s; title.textContent = s; } };
     if (!this.href) {
-      setTitle('DEVICE');
+      setTitle('IS-12 DEVICE');
       this.el.querySelector('[data-is12-tree]')!.innerHTML = '<div class="is12-hint">Click a module or a device heard: its blocks, live</div>';
       this.el.querySelector('[data-is12-props]')!.innerHTML = '';
       return;
@@ -260,7 +267,7 @@ export class Is12View {
     // Its name; the state only while it is not live.
     const label = String((rx.endpoints ?? []).find((x: any) => x.href === this.href)?.label ?? this.href).split(' · ')[0];
     const st = open?.state ?? 'connecting';
-    setTitle(st === 'live' ? label : `${label} · ${st.toUpperCase()}`);
+    setTitle(`IS-12 ${st === 'live' ? label : `${label} · ${st.toUpperCase()}`}`);
     const objs: any[] = open?.objects ?? [];
     this.el.querySelector('[data-is12-tree]')!.innerHTML = open?.error ? `<div class="dv-err">${esc(open.error)}</div>`
       : objs.map((o) => `<div class="is12-obj${o.oid === this.oid ? ' is12-on' : ''}" data-is12-oid="${o.oid}" style="--is12-depth:${o.depth}" title="${esc(o.path.join('.'))} · oid ${o.oid}">
@@ -282,14 +289,14 @@ export class Is12View {
       && (!Array.isArray(methods) || methods.includes('POST'));
     const tools = post ? `<div class="dv-add"><textarea rows="2" spellcheck="false" data-is12-body placeholder="{ JSON body }" aria-label="POST body"></textarea>
         <div class="dv-add-row"><button type="button" class="dv-btn" data-is12-act="post">POST</button></div></div>` : '';
-    this.el.querySelector('[data-is12-props]')!.innerHTML = `<div class="is12-head">${esc(o.path.join('.'))} · oid ${o.oid}</div>${props}${tools}<div class="is12-msg" data-is12-msg></div>`;
+    this.el.querySelector('[data-is12-props]')!.innerHTML = `<div class="is12-head">${esc(o.path.join('.'))} · oid ${o.oid}</div>${props}${tools}<div class="is12-msg${this.msg.bad ? ' dv-bad' : ''}" data-is12-msg>${esc(this.msg.text)}</div>`;
   }
 
   /** Tells what a control here is on the TAP, for the card that a resting pointer opens. Why: the API hover card. */
   private apiOf(el: Element): ApiTarget | null {
     if (!this.el.contains(el)) return null;
     const h = el as HTMLElement, d = h.dataset, D = this.d ?? {};
-    const module = 'IS-12 NMOS';
+    const module = 'N9014 NMOS IS-12';
     const does = "The TAP's modules as NMOS IS-12 devices, and an IS-12 controller for the devices out there";
     if (d.is12) {
       const on = !!D.transmit?.[d.is12];
