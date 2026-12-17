@@ -6,7 +6,7 @@
 | **N9014 NMOS IS-12 Node** | EVERY TAP MODULE AS AN IS-12 DEVICE | [#discovery-5](https://xtm.wbsps.ca/#discovery-5) | new module | [wbs-is12](https://github.com/WardBeckSystems/N9014-NMOS-IS-12.WBSps.ca/tree/main/rust/src) |
 | **N9014 NMOS IS-12 Modules** | THE TAP MODULES THAT CONTROLLERS CAN REACH | [#discovery-5](https://xtm.wbsps.ca/#discovery-5) | new module | [wbs-is12](https://github.com/WardBeckSystems/N9014-NMOS-IS-12.WBSps.ca/tree/main/rust/src) |
 | **N9014 NMOS IS-12 Heard** | THE IS-12 DEVICES ON THE NETWORK | [#discovery](https://xtm.wbsps.ca/#discovery) | new module | [wbs-is12](https://github.com/WardBeckSystems/N9014-NMOS-IS-12.WBSps.ca/tree/main/rust/src) |
-| **N9014 NMOS IS-12 Device** | THE OBJECTS AND VALUES OF ONE DEVICE | [#discovery](https://xtm.wbsps.ca/#discovery) | new module | [wbs-is12](https://github.com/WardBeckSystems/N9014-NMOS-IS-12.WBSps.ca/tree/main/rust/src) |
+| **N9014 NMOS IS-12 Device** | THE OBJECTS AND VALUES OF ONE DEVICE | [#discovery-5](https://xtm.wbsps.ca/#discovery-5) | new module | [wbs-is12](https://github.com/WardBeckSystems/N9014-NMOS-IS-12.WBSps.ca/tree/main/rust/src) |
 <!-- /made:top -->
 
 **N9014** is the NMOS IS-12 module of the Ward-Beck console. Its number is the port of its node. In the XTM:
