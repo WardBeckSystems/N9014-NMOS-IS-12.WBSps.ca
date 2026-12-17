@@ -131,7 +131,8 @@ fn resources() -> Vec<(&'static str, String, Value)> {
 /// Why: server.rs start() starts it. While ADVERTISE is off or the Tap is quiet, it leaves the registry and withdraws.
 pub(crate) fn registrar() {
     let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(3)).build();
-    let mut sent: HashSet<String> = HashSet::new();
+    // The resources that the registry has: id → version. Why: a device that grew is registered again.
+    let mut sent: HashMap<String, String> = HashMap::new();
     let mut current: Option<String> = None;
     let mut failed: HashSet<String> = HashSet::new();
     let mut last_hb = Instant::now() - HEARTBEAT;
@@ -177,12 +178,13 @@ pub(crate) fn registrar() {
         let base = format!("{url}/x-nmos/registration/v1.3");
         let mut ok = true;
         for (t, id, data) in resources() {
-            if sent.contains(&id) {
+            let version = data["version"].as_str().unwrap_or_default().to_string();
+            if sent.get(&id) == Some(&version) {
                 continue;
             }
             match agent.post(&format!("{base}/resource")).set("Content-Type", "application/json").send_string(&json!({"type": t, "data": data}).to_string()) {
                 Ok(_) => {
-                    sent.insert(id);
+                    sent.insert(id, version);
                 }
                 Err(e) => {
                     wbs_log::warn("IS-12", &format!("register {t} at {url}: {e}"));

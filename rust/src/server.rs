@@ -12,16 +12,18 @@
 //! Ember+ give the same ids.
 
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 use wbs_common::guard;
+use wbs_plugin::params::Param;
 
-use crate::model::{self, Device};
+use crate::host::TapHost;
+use crate::model::{self, Device, Kind};
 use crate::registrar::{browse_registries, mode, registrar, NODE_MDNS, REGISTERED, REGISTRY_TYPES};
-use crate::session::{sessions, sync_monitors, watcher, ws_session};
+use crate::session::{notify, sessions, sync_monitors, watcher, ws_session};
 use crate::{port, state};
 
 pub(crate) use crate::registrar::mdns;
@@ -58,9 +60,8 @@ fn started() -> f64 {
     *T.get_or_init(wbs_common::now_f64)
 }
 
-/// Gives the resources' NMOS version "<seconds>:<nanoseconds>". Why: IS-04 requires a version.
-fn version() -> String {
-    let t = started();
+/// Gives the NMOS version "<seconds>:<nanoseconds>" of a resource that changed last at `t`. Why: IS-04 requires it.
+fn version(t: f64) -> String {
     format!("{}:{}", t.trunc() as u64, (t.fract() * 1e9) as u64)
 }
 
@@ -89,39 +90,93 @@ pub(crate) fn devices() -> MutexGuard<'static, BTreeMap<String, Device>> {
     D.get_or_init(|| Mutex::new(BTreeMap::new())).lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Makes one device for each plugged-in plugin, with its API blocks from the plugin's own endpoint catalogue, its
-/// parameters and the user labels kept in is12.json.
+/// The time of the last change of a device's object list: module → time. Why: IS-04 wants a new version then, and the
+/// registrar registers the device again.
+static GREW: Mutex<BTreeMap<String, f64>> = Mutex::new(BTreeMap::new());
+
+/// Brings the devices up to date with the Tap's plugins and parameters: one device for each plugin, with its API blocks
+/// from the plugin's own endpoint catalogue, its parameters and the user labels kept in is12.json. A device and an
+/// object that is there stays as it is (its oid too); a new parameter comes after the others. Gives the number of new
+/// devices.
 ///
-/// Why: start() calls it one time. Each module of the Tap is one IS-12 device.
-fn build_devices() {
-    let ver = env!("CARGO_PKG_VERSION");
+/// Why: in a Tap split in processes (docs/PROCESSES.md), the plugins and the parameters of the other processes come
+/// after this module's start. A list made one time held only `is12` (Ward-Beck-Audio-Tap#63).
+fn sync_devices() -> usize {
+    /// The numbers of plugins and parameters of the last look. Why: without a change there is nothing to do.
+    static SEEN: Mutex<(usize, usize)> = Mutex::new((0, 0));
+    let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    let plugins = wbs_plugin::plugins();
+    let now = (plugins.len(), wbs_plugin::params::count());
+    if *seen == now {
+        return 0;
+    }
+    let mut params: HashMap<&str, Vec<Param>> = HashMap::new();
+    for e in wbs_plugin::params::all() {
+        params.entry(e.param.module).or_default().push(e.param);
+    }
     let labels = state().labels.clone();
-    let mut d = devices();
-    for p in wbs_plugin::plugins() {
-        let name = p.name();
-        // The parameter registry's own routes are not a module: its parameters are in their modules' devices.
-        if name.contains(['/', '.', ' ']) || name == "params" {
-            continue;
-        }
-        // Use the plugin's own endpoint catalogue (Plugin::endpoints): no module reads another module's sources.
-        let eps = p.endpoints();
-        let paths: Vec<(&str, bool, bool)> = eps.iter().map(|e| (e.path.as_str(), e.get, e.post)).collect();
-        let mut dev = Device::new(name, &device_id(name), &format!("{}-{name}", host_name()), ver, &paths);
-        let params: Vec<wbs_plugin::params::Param> = wbs_plugin::params::all().into_iter().map(|e| e.param).filter(|p| p.module == name).collect();
-        dev.add_params(&params);
-        for (oid, l) in labels.get(name).into_iter().flatten() {
-            if let Some(o) = dev.objs.get_mut(oid) {
-                o.user_label = Some(l.clone());
+    let mut added = 0;
+    let mut grew = Vec::new();
+    {
+        let mut d = devices();
+        for p in plugins {
+            let name = p.name();
+            // The parameter registry's own routes are not a module: its parameters are in their modules' devices.
+            if name.contains(['/', '.', ' ']) || name == "params" {
+                continue;
+            }
+            let known = d.contains_key(name);
+            let dev = d.entry(name.to_string()).or_insert_with(|| {
+                // Use the plugin's own endpoint catalogue (Plugin::endpoints): no module reads another module's sources.
+                let eps = p.endpoints();
+                let paths: Vec<(&str, bool, bool)> = eps.iter().map(|e| (e.path.as_str(), e.get, e.post)).collect();
+                Device::new(name, &device_id(name), &format!("{}-{name}", host_name()), env!("CARGO_PKG_VERSION"), &paths)
+            });
+            let have: HashSet<String> = dev.objs.values().filter_map(|o| if let Kind::Param(p) = &o.kind { Some(p.path.clone()) } else { None }).collect();
+            let new: Vec<Param> = params.remove(name).unwrap_or_default().into_iter().filter(|p| !have.contains(&p.path)).collect();
+            if known && new.is_empty() {
+                continue;
+            }
+            dev.add_params(&new);
+            for (oid, l) in labels.get(name).into_iter().flatten() {
+                if let Some(o) = dev.objs.get_mut(oid) {
+                    o.user_label = Some(l.clone());
+                }
+            }
+            if known {
+                GREW.lock().unwrap_or_else(|e| e.into_inner()).insert(name.to_string(), wbs_common::now_f64());
+                grew.extend(dev.get(1, (2, 2), &TapHost).ok().map(|members| (name, members)));
+            } else {
+                added += 1;
             }
         }
-        d.insert(name.to_string(), dev);
+    }
+    for (module, members) in grew {
+        notify(module, &[(1, (2, 2), members)]);
+    }
+    *seen = now;
+    added
+}
+
+/// The thread that keeps the devices up to date: each 2 s in the first two minutes, then each 10 s.
+///
+/// Why: the processes of a split Tap come up in the first minute; one that starts later must show too. A look without
+/// a change compares two numbers.
+fn keep_devices() {
+    let start = Instant::now();
+    while !wbs_common::is_shutting_down() {
+        std::thread::sleep(Duration::from_secs(if start.elapsed() < Duration::from_secs(120) { 2 } else { 10 }));
+        let added = sync_devices();
+        if added > 0 {
+            wbs_log::info("IS-12", &format!("{added} more device(s), {} in all", devices().len()));
+        }
     }
 }
 
 /// Gives the IS-04 node resource. Why: /self and the registrar give it.
 pub(crate) fn node_json() -> Value {
     json!({
-        "id": node_id(), "version": version(), "label": format!("Ward-Beck Tap {} · IS-12", host_name()),
+        "id": node_id(), "version": version(started()), "label": format!("Ward-Beck Tap {} · IS-12", host_name()),
         "description": "Ward-Beck Audio Tap: every module's API blocks as NMOS IS-12 devices", "tags": {},
         "href": format!("http://{}:{}/", host(), port()), "hostname": host_name(),
         "api": {"versions": ["v1.3"], "endpoints": [{"host": host().to_string(), "port": port(), "protocol": "http", "authorization": false}]},
@@ -132,8 +187,9 @@ pub(crate) fn node_json() -> Value {
 
 /// Gives the IS-04 device resource of a module, with its IS-12 control. Why: /devices and the registrar give it.
 pub(crate) fn device_json(d: &Device) -> Value {
+    let changed = GREW.lock().unwrap_or_else(|e| e.into_inner()).get(&d.module).copied().unwrap_or_else(started);
     json!({
-        "id": d.uuid, "version": version(), "label": format!("{} · {}", d.module.to_uppercase(), host_name()),
+        "id": d.uuid, "version": version(changed), "label": format!("{} · {}", d.module.to_uppercase(), host_name()),
         "description": format!("Ward-Beck Audio Tap module {}: {} API block(s), {} parameter(s)", d.module, d.live_oids().len(), d.param_oids().len()),
         "tags": {"urn:x-wbs:module": [d.module]}, "type": "urn:x-nmos:device:generic", "node_id": node_id(),
         "senders": [], "receivers": [],
@@ -254,7 +310,8 @@ static SERVING: OnceLock<Option<u16>> = OnceLock::new();
 /// Why: lib.rs start() calls it. An install profile that announces nothing serves no node.
 pub fn start() {
     started();
-    build_devices();
+    sync_devices();
+    std::thread::Builder::new().name("is12-devices".into()).spawn(keep_devices).ok();
     let p = port();
     if crate::unserved() {
         wbs_log::info("IS-12", &format!("profile {}: no node on :{p} (it announces nothing)", wbs_common::profile::current().name()));
@@ -345,9 +402,14 @@ mod tests {
             let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
             let o = origin.map(|o| format!("Origin: {o}\r\n")).unwrap_or_default();
             write!(s, "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{o}{upgrade}\r\n").unwrap();
-            let mut b = [0u8; 1024];
-            let n = s.read(&mut b).unwrap();
-            String::from_utf8_lossy(&b[..n]).into_owned()
+            // The head can come in more than one piece.
+            let (mut a, mut b) = (String::new(), [0u8; 1024]);
+            while !a.contains("\r\n\r\n") {
+                let n = s.read(&mut b).unwrap();
+                assert!(n > 0, "the node closed after {a:?}");
+                a += &String::from_utf8_lossy(&b[..n]);
+            }
+            a
         };
         let evil = Some("https://evil.example");
         let a = ask("/x-nmos/node/v1.3/self", evil, "");
@@ -359,5 +421,40 @@ mod tests {
             let a = open(o);
             assert!(a.starts_with("HTTP/1.1 101"), "{o:?}: {a}");
         }
+    }
+
+    /// A plugin for the tests: its name. Why: the device list follows the plugins and their parameters.
+    struct Plug(&'static str);
+    impl wbs_plugin::Plugin for Plug {
+        fn name(&self) -> &'static str {
+            self.0
+        }
+        fn endpoints(&self) -> Vec<wbs_plugin::Endpoint> {
+            vec![wbs_plugin::Endpoint { path: format!("/api/{}", self.0), get: true, post: true }]
+        }
+    }
+
+    /// A plugin and a parameter that come after the start show, and every oid that was there stays (Tap #63).
+    #[test]
+    fn later_plugins_and_parameters_show_and_handles_stay() {
+        let oids = |m: &str| -> Vec<(u32, String)> { devices()[m].objs.values().map(|o| (o.oid, o.role.clone())).collect() };
+        let version_of = |m: &str| device_json(&devices()[m])["version"].clone();
+        wbs_plugin::register(&Plug("early"));
+        wbs_plugin::params::declare(vec![Param::boolean("early", "early/one", "ONE")]);
+        assert!(sync_devices() >= 1);
+        let (before, v) = (oids("early"), version_of("early"));
+        assert!(!devices().contains_key("late"));
+        assert_eq!(sync_devices(), 0, "no change, nothing to do");
+
+        wbs_plugin::register(&Plug("late"));
+        wbs_plugin::params::declare(vec![Param::boolean("early", "early/two", "TWO"), Param::boolean("late", "late/one", "ONE")]);
+        assert_eq!(sync_devices(), 1);
+        let after = oids("early");
+        assert_eq!(after[..before.len()], before[..], "the handles of the objects that were there");
+        assert_eq!(after.len(), before.len() + 1);
+        assert_eq!(after.last().unwrap().1, "early-two");
+        assert!(matches!(&devices()["early"].objs[&1].kind, Kind::Block(m) if m.contains(&after.last().unwrap().0)), "the root block lists it");
+        assert_ne!(version_of("early"), v, "a device that grew has a new IS-04 version");
+        assert_eq!(devices()["late"].param_oids().len(), 1);
     }
 }
