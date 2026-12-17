@@ -263,7 +263,7 @@ node tools/module-test.mjs NMOS-IS-12.WBSps.ca
 
 ## API (on the Tap, `localhost:8467`)
 
-GET  /api/is12[?open=<ws url>]   {transmit, receive, events}; open = keep that device open (20 s after the last ask)
+    GET  /api/is12[?open=<ws url>]   {transmit, receive, events}; open = keep that device open (20 s after the last ask)
     POST /api/is12  {"advertise": bool} | {"control": bool} | {"add": url} | {"remove": url}
                     | {"set": {href, oid, id: {level, index}, value}}
                     | {"invoke": {href, oid, methodId, arguments}}
