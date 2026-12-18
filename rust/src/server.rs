@@ -122,13 +122,14 @@ fn sync_devices() -> usize {
         for p in plugins {
             let name = p.name();
             // The parameter registry's own routes are not a module: its parameters are in their modules' devices.
-            if name.contains(['/', '.', ' ']) || name == "params" {
+            // Just the modules: never a protocol, never what other devices said (wbs_plugin::PROTOCOLS).
+            if !wbs_plugin::device_served(name) {
                 continue;
             }
             let known = d.contains_key(name);
             let dev = d.entry(name.to_string()).or_insert_with(|| {
                 // Use the plugin's own endpoint catalogue (Plugin::endpoints): no module reads another module's sources.
-                let eps = p.endpoints();
+                let eps = if wbs_plugin::endpoints_served(name) { p.endpoints() } else { Vec::new() };
                 let paths: Vec<(&str, bool, bool)> = eps.iter().map(|e| (e.path.as_str(), e.get, e.post)).collect();
                 Device::new(name, &device_id(name), &format!("{}-{name}", host_name()), env!("CARGO_PKG_VERSION"), &paths)
             });
