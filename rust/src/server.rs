@@ -333,7 +333,9 @@ pub fn start() {
         wbs_log::info("IS-12", &format!("profile {}: no node on :{p} (it announces nothing)", wbs_common::profile::current().name()));
         return;
     }
-    let _ = SERVING.set(listen(p, crate::quiet(), wbs_common::bind::RETRY, || {
+    // every interface only where the profile's firewall opens :9014 (linux/tap-ports.tsv, Tap #83)
+    let local = !wbs_common::profile::lan("nmos-is12", Some("WBS_IS12_LIVE"));
+    let _ = SERVING.set(listen(p, local, wbs_common::bind::RETRY, || {
         std::thread::Builder::new().name("is12-watch".into()).spawn(watcher).ok();
         std::thread::Builder::new().name("is12-registrar".into()).spawn(registrar).ok();
         for ty in REGISTRY_TYPES {
