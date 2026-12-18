@@ -15,8 +15,9 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
+use wbs_common::bind::Binding;
 use wbs_common::guard;
 use wbs_plugin::params::Param;
 
@@ -303,10 +304,24 @@ fn conn(mut s: TcpStream) {
     }
 }
 
-/// The port that the node serves, or None. Why: facts() and status() show it.
-static SERVING: OnceLock<Option<u16>> = OnceLock::new();
+/// The node's port: bound at the start or tried again each 30 s while taken (Tap #74); unset when the profile serves no
+/// node. Why: facts() and status() show it.
+static SERVING: OnceLock<Arc<Binding>> = OnceLock::new();
+
+/// The port that the node serves now, or None.
+fn served() -> Option<u16> {
+    SERVING.get().and_then(|b| b.served()).map(|(p, _)| p)
+}
+
+/// True while the node's port is taken by another program. Why: the face says PORT TAKEN.
+pub fn port_taken() -> bool {
+    SERVING.get().is_some_and(|b| b.port_taken())
+}
 
 /// Makes the devices, serves :9014, and starts the watcher, the registrar and the registry browsers.
+///
+/// The node serves this machine only (127.0.0.1) unless the profile announces (a dry run serves loopback; WBS_IS12_LIVE=1
+/// every interface), as RPC, OSC and Ember+ do (Tap #77). A port taken now is tried again each 30 s (Tap #74).
 ///
 /// Why: lib.rs start() calls it. An install profile that announces nothing serves no node.
 pub fn start() {
@@ -316,36 +331,36 @@ pub fn start() {
     let p = port();
     if crate::unserved() {
         wbs_log::info("IS-12", &format!("profile {}: no node on :{p} (it announces nothing)", wbs_common::profile::current().name()));
-        let _ = SERVING.set(None);
         return;
     }
-    let served = match TcpListener::bind(("0.0.0.0", p)) {
-        Ok(l) => {
-            std::thread::Builder::new()
-                .name("is12-node".into())
-                .spawn(move || {
-                    for c in l.incoming().flatten() {
-                        std::thread::Builder::new().name("is12-conn".into()).spawn(move || conn(c)).ok();
-                    }
-                })
-                .ok();
-            wbs_log::info("IS-12", &format!("node on :{p}: {} device(s), IS-12 at ws://{}:{p}/x-nmos/ncp/v1.0/<module>", devices().len(), host()));
-            Some(p)
+    let _ = SERVING.set(listen(p, crate::quiet(), wbs_common::bind::RETRY, || {
+        std::thread::Builder::new().name("is12-watch".into()).spawn(watcher).ok();
+        std::thread::Builder::new().name("is12-registrar".into()).spawn(registrar).ok();
+        for ty in REGISTRY_TYPES {
+            std::thread::Builder::new().name("is12-registries".into()).spawn(move || browse_registries(ty)).ok();
         }
-        Err(e) => {
-            wbs_log::warn("IS-12", &format!("IS-12 off: :{p}: {e}"));
-            None
-        }
-    };
-    let _ = SERVING.set(served);
-    if served.is_none() {
-        return;
-    }
-    std::thread::Builder::new().name("is12-watch".into()).spawn(watcher).ok();
-    std::thread::Builder::new().name("is12-registrar".into()).spawn(registrar).ok();
-    for ty in REGISTRY_TYPES {
-        std::thread::Builder::new().name("is12-registries".into()).spawn(move || browse_registries(ty)).ok();
-    }
+    }));
+}
+
+/// Binds `p` (127.0.0.1 when `local`, else every interface), each `every` until free, serves the node on it, then runs
+/// `then` (the watcher and the registrar). Why: start() and the tests of the bind.
+pub(crate) fn listen(p: u16, local: bool, every: std::time::Duration, then: impl FnOnce() + Send + 'static) -> Arc<Binding> {
+    let ip = if local { "127.0.0.1" } else { "0.0.0.0" };
+    wbs_common::bind::keep_bound_every(every, "IS-12", "IS-12", p, local, move || TcpListener::bind((ip, p)), move |l| {
+        std::thread::Builder::new()
+            .name("is12-node".into())
+            .spawn(move || {
+                for c in l.incoming().flatten() {
+                    std::thread::Builder::new().name("is12-conn".into()).spawn(move || conn(c)).ok();
+                }
+            })
+            .ok();
+        wbs_log::info(
+            "IS-12",
+            &format!("node on {}:{p}: {} device(s), IS-12 at ws://{}:{p}/x-nmos/ncp/v1.0/<module>", if local { "127.0.0.1" } else { "every interface" }, devices().len(), host()),
+        );
+        then();
+    })
 }
 
 /// Gives the node for GET /api/plugins: (port served, on NMOS now, IS-04 devices, control sessions).
@@ -354,7 +369,7 @@ pub fn start() {
 pub fn facts() -> (Option<u16>, bool, usize, usize) {
     let on_air = REGISTERED.lock().unwrap().is_some() || NODE_MDNS.lock().unwrap().is_some();
     let sessions = sessions().len();
-    (SERVING.get().copied().flatten(), on_air, devices().len(), sessions)
+    (served(), on_air, devices().len(), sessions)
 }
 
 /// Gives the transmitters for GET /api/is12: the port, the switches, the node, the registration and each device.
@@ -377,7 +392,8 @@ pub fn status(advertise: bool, control: bool) -> Value {
         })
         .collect();
     json!({
-        "port": SERVING.get().copied().flatten(), "advertise": advertise, "control": control,
+        "port": served(), "serving": served().is_some(), "port_taken": port_taken(), "local_only": SERVING.get().and_then(|b| b.served()).map(|s| s.1),
+        "advertise": advertise, "control": control,
         "node_id": node_id(), "node": format!("http://{}:{}/x-nmos/node/v1.3/", host(), port()),
         "registration": mode(), "devices": devs,
     })
@@ -386,6 +402,43 @@ pub fn status(advertise: bool, control: bool) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The node binds this machine only when it does not announce (Tap #77); a port taken
+    /// at the start serves soon after it is freed, and runs the watcher then (Tap #74).
+    #[test]
+    fn binds_loopback_unless_it_announces_and_again_when_freed() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let held = TcpListener::bind("127.0.0.1:0").unwrap();
+        let p = held.local_addr().unwrap().port();
+        let ran: &'static AtomicBool = Box::leak(Box::new(AtomicBool::new(false)));
+        let b = listen(p, true, Duration::from_millis(50), move || ran.store(true, Ordering::SeqCst));
+        assert!(!b.serving() && b.port_taken() && !ran.load(Ordering::SeqCst));
+        drop(held);
+        let t = Instant::now();
+        while !b.serving() && t.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(b.served(), Some((p, true)));
+        assert!(ran.load(Ordering::SeqCst), "the watcher and the registrar start once bound");
+        let mut s = TcpStream::connect(("127.0.0.1", p)).unwrap();
+        write!(s, "GET /x-nmos/node/v1.3/self HTTP/1.1\r\nHost: 127.0.0.1:{p}\r\nConnection: close\r\n\r\n").unwrap();
+        let mut a = [0u8; 12];
+        s.read_exact(&mut a).unwrap();
+        assert_eq!(&a, b"HTTP/1.1 200");
+        // Bound to 127.0.0.1: the LAN address does not reach it. (Announcing binds 0.0.0.0; the test does not open a
+        // LAN port.)
+        if let Some(ip) = wbs_net_lan() {
+            assert!(TcpStream::connect_timeout(&(ip, p).into(), Duration::from_millis(300)).is_err(), "not served on {ip}");
+        }
+    }
+
+    /// A LAN address of this machine, if it has one. Why: the bind test checks what the LAN sees.
+    fn wbs_net_lan() -> Option<std::net::IpAddr> {
+        let u = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+        u.connect("192.0.2.1:9").ok()?;
+        let ip = u.local_addr().ok()?.ip();
+        (!ip.is_loopback() && !ip.is_unspecified()).then_some(ip)
+    }
 
     /// A foreign page reads the Node API with `*` (the specification) and gets no IS-12 session; a program, a controller
     /// whose library sends the node's own address as the Origin, and a Ward-Beck page get one.
