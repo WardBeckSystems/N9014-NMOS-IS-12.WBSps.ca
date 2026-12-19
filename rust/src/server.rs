@@ -416,8 +416,11 @@ mod tests {
         let b = listen(p, true, Duration::from_millis(50), move || ran.store(true, Ordering::SeqCst));
         assert!(!b.serving() && b.port_taken() && !ran.load(Ordering::SeqCst));
         drop(held);
+        // Wait for the start of the watcher too, not only for SERVING. Why: the bind thread says SERVING first and
+        // then runs the serve (the node's thread, the log line, then `then`); a test that looked at `ran` as soon as
+        // it saw SERVING lost that race on a busy runner (CI 50432426820, Ward-Beck-Audio-Tap#66).
         let t = Instant::now();
-        while !b.serving() && t.elapsed() < Duration::from_secs(5) {
+        while !(b.serving() && ran.load(Ordering::SeqCst)) && t.elapsed() < Duration::from_secs(5) {
             std::thread::sleep(Duration::from_millis(10));
         }
         assert_eq!(b.served(), Some((p, true)));
