@@ -11,8 +11,8 @@ impl Host for Demo {
 }
 
 fn main() {
-    let dev = Device::new("demo", "00000000-0000-0000-0000-000000000000", "1", "1.0", &[("/api/demo", true, false)]);
-    for o in dev.objs.values() { println!("oid {} {} {:?}", o.oid, o.role, o.class_id); }
-    println!("path  {}", dev.get(4, (3, 1), &Demo).unwrap()); // 3p1: the path of the API block
-    println!("value {}", dev.get(4, (3, 3), &Demo).unwrap()); // 3p3: what its GET answers
+    let device = Device::new("demo", "00000000-0000-0000-0000-000000000000", "1", "1.0", &[("/api/demo", true, false)]);
+    for object in device.objs.values() { println!("oid {} {} {:?}", object.oid, object.role, object.class_id); }
+    println!("path  {}", device.get(4, (3, 1), &Demo).unwrap()); // 3p1: the path of the API (Application Programming Interface) block
+    println!("value {}", device.get(4, (3, 3), &Demo).unwrap()); // 3p3: what its GET answers
 }

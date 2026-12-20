@@ -1,5 +1,5 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
-//! The plugin of NMOS IS-12: /api/is12. It starts the node (transmitters) and the controller (receivers).
+//! The plugin of NMOS (Networked Media Open Specifications) IS-12: /api/is12. It starts the node (transmitters) and the controller (receivers).
 //!
 //! Why it is a separate file: the Tap host knows a module only through its Plugin. lib.rs re-exports plug(), and the
 //! host calls it.
@@ -30,7 +30,7 @@ impl Plugin for Is12 {
     }
     /// Answers POST /api/is12. Why: the IS-12 face's keys and edits.
     fn post(&self, path: &str, body: &str) -> Option<RouteResult> {
-        (path == "/api/is12").then(|| loads_obj(body).and_then(|d| crate::control(&d)).map(|v| json_reply(&v)))
+        (path == "/api/is12").then(|| loads_obj(body).and_then(|body_object| crate::control(&body_object)).map(|value| json_reply(&value)))
     }
 }
 
