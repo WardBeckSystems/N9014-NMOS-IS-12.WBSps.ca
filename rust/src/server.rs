@@ -24,7 +24,7 @@ use wbs_plugin::params::Param;
 use crate::host::TapHost;
 use crate::model::{self, Device, Kind};
 use crate::registrar::{browse_registries, mode, registrar, NODE_MDNS, REGISTERED, REGISTRY_TYPES};
-use crate::session::{notify, sessions, sync_monitors, watcher, ws_session};
+use crate::session::{notify, sessions, sync_monitors, watcher, websocket_session};
 use crate::{port, state};
 
 pub(crate) use crate::registrar::mdns;
@@ -286,7 +286,7 @@ fn conn(mut s: TcpStream) {
             sync_monitors();
         }
         match tungstenite::accept(s) {
-            Ok(ws) => ws_session(ws, module.unwrap(), peer),
+            Ok(ws) => websocket_session(ws, module.unwrap(), peer),
             Err(e) => wbs_log::warn("IS-12", &format!("upgrade from {peer}: {e}")),
         }
         return;
@@ -380,7 +380,7 @@ pub fn facts() -> (Option<u16>, bool, usize, usize) {
 pub fn status(advertise: bool, control: bool) -> Value {
     let ss = sessions();
     let per: HashMap<String, Vec<Value>> = ss.iter().fold(HashMap::new(), |mut m, s| {
-        m.entry(s.module.clone()).or_default().push(json!({"peer": s.peer, "since": s.since, "subscriptions": s.subs.lock().unwrap().len()}));
+        m.entry(s.module.clone()).or_default().push(json!({"peer": s.peer, "since": s.since, "subscriptions": s.subscriptions.lock().unwrap().len()}));
         m
     });
     drop(ss);
