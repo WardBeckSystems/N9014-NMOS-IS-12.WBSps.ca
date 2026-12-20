@@ -13,7 +13,7 @@
       "io": { "in": "data", "out": "data" },
       "guide": [
         "PUSH ADVERTISE until it lights: controllers see it.",
-        "PUSH CONTROL to let controllers set values.",
+        "WATCH CONTROL lit (on by default): controllers may set values. PUSH it for read only.",
         "TYPE the address of a device.",
         "PUSH ADD to keep that address.",
         "WATCH PEER TO PEER or REGISTERED come on."

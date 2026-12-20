@@ -41,7 +41,7 @@ Open the XTM at [#discovery-5](https://xtm.wbsps.ca/#discovery-5) and [#discover
 **N9014 NMOS IS-12 Node**
 
 1. PUSH ADVERTISE until it lights: controllers see it.
-2. PUSH CONTROL to let controllers set values.
+2. WATCH CONTROL lit (on by default): controllers may set values. PUSH it for read only.
 3. TYPE the address of a device.
 4. PUSH ADD to keep that address.
 5. WATCH PEER TO PEER or REGISTERED come on.
@@ -242,7 +242,7 @@ node tools/module-test.mjs NMOS-IS-12.WBSps.ca
   - AMWA nmos-testing IS-12-01 against `…/ncp/v1.0/bcp008` (2026-12-12, 409 monitors): 119 pass, 0 fail.
 - The API catalogue comes from the plugin sources at build time (`build.rs`). A path counts as GET only where a plugin's `get` answers it, so reading a value never acts.
 - Commands (batched), subscriptions and property-changed notifications. A subscribed block's value is read once a second, and only while something is subscribed.
-- **CONTROL** is off by default. Until it is on, `Post` answers 401 and controllers can only read.
+- **CONTROL** is on by default (a saved choice wins). While it is off, `Post` answers 401 and controllers can only read.
 - The class and datatype descriptors are AMWA's own MS-05-02 and monitoring (BCP-008) models (in the library `wbs-nmos-model`, the Tap's `utils/nmos-model/models/`, Apache 2.0, `LICENSE-AMWA`).
 - AMWA nmos-testing IS-12-01 (2026-12-09, v1.0): 106 pass, 0 fail. With invasive MS-05 testing: 109 pass, 0 fail. The rest are optional feature sets this device doesn't use.
 

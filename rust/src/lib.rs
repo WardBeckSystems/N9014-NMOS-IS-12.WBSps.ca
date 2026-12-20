@@ -12,7 +12,7 @@
 //! parameter that the module declares in the Tap's parameter registry (in wbs_plugin). The node registers with a registry
 //! when it hears one (_nmos-register._tcp). Else it advertises peer to peer (_nmos-node._tcp). It serves commands,
 //! subscriptions and property-changed notifications (it reads a subscribed endpoint's value one time each second, only
-//! while subscribed). A Post on an endpoint (a write to the Tap) works only while CONTROL is on (off by default).
+//! while subscribed). A Post on an endpoint (a write to the Tap) works only while CONTROL is on (on by default; a saved choice wins).
 //!
 //! Receivers: each IS-12 control heard (NMOS nodes on Bonjour, Query APIs, URLs added by hand), and an IS-12
 //! controller that opens one: it walks the tree, reads each property, subscribes, sets and invokes.
@@ -118,7 +118,7 @@ pub(crate) fn state() -> MutexGuard<'static, State> {
             .unwrap_or_default();
         Mutex::new(State {
             advertise: saved["advertise"].as_bool().unwrap_or(true),
-            control: saved["control"].as_bool().unwrap_or(false),
+            control: saved["control"].as_bool().unwrap_or(true),
             manual: saved["manual"].as_array().map(|urls| urls.iter().filter_map(|url| url.as_str().map(String::from)).collect()).unwrap_or_default(),
             labels,
             events: VecDeque::new(),
