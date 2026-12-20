@@ -20,7 +20,7 @@ use tungstenite::{Message, WebSocket};
 
 use crate::finder::{apis, endpoints, ASKED};
 use crate::model;
-use crate::server::NCP;
+use crate::server::CONTROL_TYPE;
 
 pub use crate::finder::{refresh_soon, start};
 
@@ -424,5 +424,5 @@ pub fn status(opened: Option<&str>) -> Value {
         json!({"href": opened, "state": opened_tree.state, "error": opened_tree.error, "notifications": opened_tree.notifications, "objects": objects})
     });
     json!({"endpoints": list, "open": tree, "apis": apis().values().map(|(kind, base, name)| json!({"kind": kind, "base": base, "name": name})).collect::<Vec<_>>(),
-           "manual": crate::state().manual.clone(), "control_type": NCP})
+           "manual": crate::state().manual.clone(), "control_type": CONTROL_TYPE})
 }
