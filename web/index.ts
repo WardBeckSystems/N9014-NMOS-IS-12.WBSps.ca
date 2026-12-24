@@ -70,15 +70,15 @@ export class Is12View {
       <section class="dv-m498 is12-tools" data-rack-break="page" data-rack-group="NMOS IS-12" aria-label="NMOS IS-12">
         <div class="dv-m498-top"><span>WBS</span><i class="dv-screw"></i><span>N9014</span></div><div class="wbs-mod-does">IS-12 NODE</div>
         <div class="is12-keys">
-          <button type="button" class="dv-key" data-is12="advertise" title="Every TAP module on NMOS as an IS-12 device">ADVERTISE</button>
-          <button type="button" class="dv-key" data-is12="control" title="Controllers may POST to the TAP's API (off: read only)">CONTROL</button>
+          <button type="button" class="wbs-key dv-key" data-is12="advertise" title="Every TAP module on NMOS as an IS-12 device">ADVERTISE</button>
+          <button type="button" class="wbs-key dv-key" data-is12="control" title="Controllers may POST to the TAP's API (off: read only)">CONTROL</button>
         </div>
         <div class="is12-mode" data-is12-mode></div>
         <!-- the NMOS TOOLKIT key (NMOS-IS-04.WBSps.ca/web/toolkit.ts; user, 2026-12-09: "a button an an IS-12 and IS-07 module") -->
         <div data-nmos-kit></div>
         <div class="dv-add">
           <textarea rows="3" spellcheck="false" data-is12-url placeholder="ws://host:port/x-nmos/ncp/v1.0/… or http://node:port" aria-label="IS-12 device or NMOS node to add"></textarea>
-          <div class="dv-add-row"><button type="button" class="dv-btn" data-is12-act="add">Add</button></div>
+          <div class="dv-add-row"><button type="button" class="wbs-key dv-btn" data-is12-act="add">Add</button></div>
         </div>
         <i class="dv-screw dv-screw-bottom"></i>
       </section>
@@ -288,7 +288,7 @@ export class Is12View {
     const post = (picked.methods ?? []).some((method: any) => method.name === 'Post' && method.id?.level === 3 && method.id?.index === 1)
       && (!Array.isArray(methods) || methods.includes('POST'));
     const tools = post ? `<div class="dv-add"><textarea rows="2" spellcheck="false" data-is12-body placeholder="{ JSON body }" aria-label="POST body"></textarea>
-        <div class="dv-add-row"><button type="button" class="dv-btn" data-is12-act="post">POST</button></div></div>` : '';
+        <div class="dv-add-row"><button type="button" class="wbs-key dv-btn" data-is12-act="post">POST</button></div></div>` : '';
     this.element.querySelector('[data-is12-props]')!.innerHTML = `<div class="is12-head">${escapeHtml(picked.path.join('.'))} · oid ${picked.oid}</div>${propertyRows}${tools}<div class="is12-msg${this.message.bad ? ' dv-bad' : ''}" data-is12-msg>${escapeHtml(this.message.text)}</div>`;
   }
 
