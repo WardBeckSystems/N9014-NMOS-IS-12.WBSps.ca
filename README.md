@@ -41,7 +41,7 @@ Open the XTM at [#discovery-5](https://xtm.wbsps.ca/#discovery-5) and [#discover
 **N9014 NMOS IS-12 Node**
 
 1. PUSH ADVERTISE until it lights: controllers see it.
-2. WATCH CONTROL lit (on by default): controllers may set values. PUSH it for read only.
+2. WATCH CONTROL: lit lets controllers set.
 3. TYPE the address of a device.
 4. PUSH ADD to keep that address.
 5. WATCH PEER TO PEER or REGISTERED come on.
@@ -140,15 +140,15 @@ Crate [`wbs-is12`](https://github.com/WardBeckSystems/N9014-NMOS-IS-12.WBSps.ca/
 | Public item | What it does |
 |---|---|
 | `fn facts() -> (usize, usize, usize)` (`controller`) | Gives the controller for GET /api/plugins: (controls heard, of them on other hosts, open now). |
-| `fn want(href: &str)` (`controller`) | Marks `href` as wanted by the page, and opens it when it is not open (or tries again 5 s after a drop). |
-| `fn command(href: &str, oid: u32, method: Value, args: Value) -> Result<Value, String>` (`controller`) | Sends a command from the page to an open device, and gives its result (max. 5 s). |
+| `fn want(href: &str)` (`controller`) | Marks `href` as wanted by the page, and opens it when it is not open (or tries again 5 seconds after a drop). |
+| `fn command(href: &str, oid: u32, method: Value, arguments: Value) -> Result<Value, String>` (`controller`) | Sends a command from the page to an open device, and gives its result (at most 5 seconds). |
 | `fn status(opened: Option<&str>) -> Value` (`controller`) | Gives the receivers for GET /api/is12: the endpoints, the open tree, the APIs and the URLs added by hand. |
 | `fn plug()` (`plugin`) | Registers the IS-12 plugin with the host. |
 | `fn quiet() -> bool` | Tells if the node must advertise nothing: the install profile announces nothing, or a dry run (WBS_IS12_LIVE=1 advertises in all cases). |
 | `fn unserved() -> bool` | Tells if the node must not serve :9014 at all: the install profile announces nothing (a dry run still serves). |
 | `fn devices() -> Vec<wbs_plugin::Device>` | Gives IS-12's devices (GET /api/plugins): its NMOS node (:9014, an IS-04 device with an IS-12 control for each Tap module) and its controller (the IS-12 … |
 | `fn status(query: &str) -> Value` | GET /api/is12: the transmitters, the receivers, the events and the switches. |
-| `fn control(body: &Map<String, Value>) -> Result<Value, String>` | POST /api/is12: ADVERTISE, CONTROL, add or remove a URL, or Set / invoke on an open device. |
+| `fn control(body: &Map<String, Value>) -> Result<Value, String>` | POST /api/is12: ADVERTISE, CONTROL, add or remove a URL (Uniform Resource Locator), or Set / invoke on an open device. |
 | `fn start()` | Starts the server and the controller's finder. |
 
 ### Face
@@ -187,10 +187,10 @@ impl Host for Demo {
 }
 
 fn main() {
-    let dev = Device::new("demo", "00000000-0000-0000-0000-000000000000", "1", "1.0", &[("/api/demo", true, false)]);
-    for o in dev.objs.values() { println!("oid {} {} {:?}", o.oid, o.role, o.class_id); }
-    println!("path  {}", dev.get(4, (3, 1), &Demo).unwrap()); // 3p1: the path of the API block
-    println!("value {}", dev.get(4, (3, 3), &Demo).unwrap()); // 3p3: what its GET answers
+    let device = Device::new("demo", "00000000-0000-0000-0000-000000000000", "1", "1.0", &[("/api/demo", true, false)]);
+    for object in device.objs.values() { println!("oid {} {} {:?}", object.oid, object.role, object.class_id); }
+    println!("path  {}", device.get(4, (3, 1), &Demo).unwrap()); // 3p1: the path of the API (Application Programming Interface) block
+    println!("value {}", device.get(4, (3, 3), &Demo).unwrap()); // 3p3: what its GET answers
 }
 ```
 
@@ -231,7 +231,7 @@ node tools/module-test.mjs NMOS-IS-12.WBSps.ca
 
 ## Transmitters: every Tap module an IS-12 device
 
-- An IS-04 v1.3 node of its own on **:9014** (`WBS_IS12_PORT`, every interface). One IS-04 device per plugged-in Tap module, each with its IS-12 control: `urn:x-nmos:control:ncp/v1.0` at `ws://<host>:9014/x-nmos/ncp/v1.0/<module>`.
+- An IS-04 v1.3 node of its own on **:9014** (`WBS_IS12_PORT`). It serves every interface only when the install profile permits it; else only this machine. One IS-04 device per plugged-in Tap module, each with its IS-12 control: `urn:x-nmos:control:ncp/v1.0` at `ws://<host>:9014/x-nmos/ncp/v1.0/<module>`.
 - Registered with a registry when one is heard (`_nmos-register._tcp`, heartbeats, fail-over), else advertised peer to peer (`_nmos-node._tcp`).
 - The MS-05-02 device model: root block (oid 1), NcDeviceManager (2), NcClassManager (3), then one **WbsApiEndpoint** worker (class `[1, 2, 0, 1]`) per `/api` path of the module. Its properties: `path` (3p1), `methods` (3p2), `value` (3p3, what GET answers, as JSON text), `lastResult` (3p4). Its method: `Post` (3m1, a JSON body to the path).
 - Then one object per **parameter** of the module (the Tap's registry, `/api/params`): `WbsBoolParameter` `[1, 2, 0, 2]` (value NcBoolean), `WbsNumberParameter` `[1, 2, 0, 3]` (value NcFloat64, `minimum` 3p5, `maximum` 3p6, `step` 3p7, `unit` 3p8), `WbsStringParameter` `[1, 2, 0, 4]` (value NcString, enum `options` 3p5), `WbsActionParameter` `[1, 2, 0, 5]` (method `Fire` 3m1). Each: `path` 3p1, `label` 3p2, `value` 3p3, `onAir` 3p4; its role is the path with `-` (`faders-3-level`). Set on `value` (or Fire) writes through the module's own POST, only while CONTROL is on; a subscribed parameter notifies when its value changes.
@@ -299,6 +299,37 @@ The face takes the NMOS TOOLKIT key from NMOS-IS-04 through the XTM shell file `
 
 - Tap: `modules/NMOS-IS-12.WBSps.ca` (`rust/` is a workspace member, `wbs_is12::plug()` in `host/src/main.rs`).
 - XTM: `NMOS-IS-12.WBSps.ca/`. `Is12View` mounts in `src/views/discovery-view.ts` (bucket page "NMOS IS-12"); `web/is12.css` is imported in `css/xtm.css`.
+
+## API (application programming interface) bodies
+
+`GET /api/is12?open=<ws address>` also opens that device. It stays open while the page asks for it.
+
+Each `POST /api/is12` does one action. Send one of these bodies:
+
+| Body | Action |
+|---|---|
+| `{"advertise": true}` | Advertise the node, or withdraw it |
+| `{"control": true}` | Permit controllers to set and Post |
+| `{"add": "<address>"}` | Add a device (`ws://`, `wss://`) or a node (`http://`) |
+| `{"remove": "<address>"}` | Forget that address |
+| `{"set": {"href", "oid", "id": {"level", "index"}, "value"}}` | Set a property of an object on an open device |
+| `{"invoke": {"href", "oid", "methodId", "arguments"}}` | Call a method of an object on an open device |
+
+`control` is `true` on a new install. The captured `GET` example above is older and shows `false`.
+
+## Install and deploy
+
+1. Install the [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap). On Linux, run `bash install.sh` from its download (see its README for the other systems).
+2. IS-12 is built into the Tap. It starts with the Tap on port 9014 (`WBS_IS12_PORT`).
+3. The face is part of the XTM (Ward-Beck XTM console) build. There is no separate install for it.
+4. To deploy a change, push this repository. Then move the submodule pointer in the XTM and the dependency in the Audio Tap, and build them again.
+The Linux install profile `full` opens TCP (Transmission Control Protocol) port 9014 in the firewall.
+
+## MIDI (Musical Instrument Digital Interface) 2.0 profile
+
+See [midi/README.md](midi/README.md) and [midi/profile.json](midi/profile.json). The module publishes no parameters in it.
+The profile is a draft under the development manufacturer identifier 7D. It is not registered with the MIDI Association.
+The XTM tool `tools/midi2_profiles.py` writes these files. Do not edit them by hand.
 
 ## Licence
 

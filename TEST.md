@@ -12,7 +12,8 @@ The command uses [test/module-test.json](test/module-test.json). It checks these
 
 | Check | What it checks |
 |---|---|
-| `cargo test -p wbs-is12` | The devices list (node and controller). The AMWA MS-05-02 and BCP-008 models are bundled: each property has a type, and each type that a class names is a datatype. A parameter is an object: Get, and Set only under CONTROL. The BCP-008 monitors are objects in blocks, and a monitor that goes and comes back has its oid again. The tree: Get, Set and Post. |
+| `cargo test -p wbs-is12` | The devices list (node and controller). The node serves only this machine unless the profile announces, and takes its port again when it is free. A foreign web page gets no session. Later plugins and parameters show, and their ids stay. |
+| `cargo test -p wbs-nmos-model` (not in the command above) | The AMWA MS-05-02 and BCP-008 models are bundled. A parameter is an object: Get, and Set only under CONTROL. The BCP-008 monitors are objects in blocks. The tree: Get, Set and Post. |
 | The face | The NMOS IS-12 tab of DISCOVERY shows N9014 at the top right, and nothing reaches past a module. With `--golden`: the same as `test/golden/` |
 | `GET /api/is12` (only when the Tap answers) | The keys `transmit`, `receive`, `events`, `dry_run`, `announce` |
 
