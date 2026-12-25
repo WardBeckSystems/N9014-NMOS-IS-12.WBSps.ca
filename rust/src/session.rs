@@ -94,10 +94,20 @@ fn protocol_error(status: u16, error_message: &str) -> String {
     json!({"messageType": 5, "status": status, "errorMessage": error_message}).to_string()
 }
 
+/// Tells if the command `method` changes nothing on an object of `kind`: a Get of a property or of a sequence, a search
+/// of a block, a question to the class manager, or no such object. Everything else counts as a write.
+///
+/// Why: each write from a caller that `WBS_CONTROL_PEERS` does not allow is refused. Set of a user label and the methods
+/// of a status monitor need no CONTROL, so the list names the reads and not the writes.
+fn only_reads(kind: Option<&Kind>, method: (u32, u32)) -> bool {
+    let Some(kind) = kind else { return true };
+    matches!((method, kind), ((1, 1) | (1, 3) | (1, 7), _) | ((2, 1..=4), Kind::Block(_)) | ((3, 1 | 2), Kind::ClassManager))
+}
+
 /// Handles one text frame (commands or subscriptions), and gives the frames to send back.
 ///
 /// Why: websocket_session() calls it for each text frame. A Set of a user label is kept in is12.json.
-fn handle_text(module: &str, text: &str, subscriptions: &Arc<Mutex<HashSet<u32>>>) -> Vec<String> {
+fn handle_text(module: &str, text: &str, subscriptions: &Arc<Mutex<HashSet<u32>>>, may_write: bool) -> Vec<String> {
     let Ok(message) = serde_json::from_str::<Value>(text) else { return vec![protocol_error(400, "not JSON")] };
     match message["messageType"].as_u64() {
         Some(0) => {
@@ -116,7 +126,12 @@ fn handle_text(module: &str, text: &str, subscriptions: &Arc<Mutex<HashSet<u32>>
                     continue;
                 };
                 let arguments = if command["arguments"].is_object() { command["arguments"].clone() } else { json!({}) };
-                let (result, changes) = device_copy.invoke(oid as u32, (method_level as u32, method_index as u32), &arguments, &host);
+                let method = (method_level as u32, method_index as u32);
+                if !may_write && !only_reads(device_copy.objs.get(&(oid as u32)).map(|object| &object.kind), method) {
+                    responses.push(json!({"handle": handle, "result": {"status": wbs_nmos_model::model::st::UNAUTHORIZED, "errorMessage": wbs_common::guard::CONTROL_PEER_REFUSAL}}));
+                    continue;
+                }
+                let (result, changes) = device_copy.invoke(oid as u32, method, &arguments, &host);
                 if !changes.is_empty() {
                     let mut all = devices();
                     if let Some(device) = all.get_mut(module) {
@@ -162,7 +177,7 @@ fn handle_text(module: &str, text: &str, subscriptions: &Arc<Mutex<HashSet<u32>>
 /// Serves one controller's WebSocket until it closes.
 ///
 /// Why: server.rs starts it after the upgrade. The session's subscriptions go with it.
-pub(crate) fn websocket_session(mut websocket: WebSocket<TcpStream>, module: String, peer: String) {
+pub(crate) fn websocket_session(mut websocket: WebSocket<TcpStream>, module: String, peer: String, may_write: bool) {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     let (sender, receiver): (Sender<String>, Receiver<String>) = channel();
@@ -173,7 +188,7 @@ pub(crate) fn websocket_session(mut websocket: WebSocket<TcpStream>, module: Str
     'run: while !wbs_common::is_shutting_down() {
         match websocket.read() {
             Ok(Message::Text(text)) => {
-                for out in handle_text(&module, text.as_str(), &subscriptions) {
+                for out in handle_text(&module, text.as_str(), &subscriptions, may_write) {
                     if websocket.send(Message::text(out)).is_err() {
                         break 'run;
                     }
@@ -274,5 +289,37 @@ pub(crate) fn watcher() {
                 notify(&module, &[(oid, (3, 3), json!(value.to_string()))]);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// With WBS_CONTROL_PEERS set, a Set from an address that is not listed (and with no token) gets status 401 and
+    /// changes nothing; a Get still answers, and a listed address sets.
+    #[test]
+    fn an_unlisted_address_reads_and_does_not_write() {
+        let module = "peertest";
+        devices().insert(module.into(), crate::model::Device::new(module, "peertest-id", "peertest", "1", &[]));
+        wbs_common::guard::set_control_peers(Some("192.0.2.10"));
+        let subscriptions = Arc::new(Mutex::new(HashSet::new()));
+        let ask = |peer: &str, method_index: u32, arguments: Value| -> Value {
+            let may_write = wbs_common::guard::control_write_allowed(Some(peer.parse().unwrap()), None);
+            let frame = json!({"messageType": 0, "commands": [{"handle": 1, "oid": 1, "methodId": {"level": 1, "index": method_index}, "arguments": arguments}]});
+            serde_json::from_str::<Value>(&handle_text(module, &frame.to_string(), &subscriptions, may_write)[0]).unwrap()["responses"][0]["result"].clone()
+        };
+        let user_label = json!({"level": 1, "index": 6});
+        // enabled (2p1) is a write with no CONTROL switch in front of it
+        let refused = ask("192.0.2.99", 2, json!({"id": {"level": 2, "index": 1}, "value": false}));
+        assert_eq!(refused["status"], 401, "{refused}");
+        assert!(refused["errorMessage"].as_str().unwrap().contains("WBS_CONTROL_PEERS"));
+        assert_eq!(ask("192.0.2.99", 1, json!({"id": user_label.clone()}))["status"], 200);
+        for allowed in ["192.0.2.10", "127.0.0.1"] {
+            let answer = ask(allowed, 2, json!({"id": {"level": 2, "index": 1}, "value": true}));
+            assert_ne!(answer["status"], 401, "{allowed}: {answer}");
+        }
+        wbs_common::guard::set_control_peers(None);
+        devices().remove(module);
     }
 }

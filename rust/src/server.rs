@@ -282,11 +282,13 @@ fn serve_connection(mut stream: TcpStream) {
             return;
         }
         let _ = stream.set_read_timeout(None);
+        // The session of a caller that `WBS_CONTROL_PEERS` does not allow reads and subscribes, and writes nothing.
+        let may_write = guard::control_write_allowed(stream.peer_addr().ok().map(|address| address.ip()), header("authorization"));
         if module.as_deref() == Some(model::MONITORS_MODULE) {
             sync_monitors();
         }
         match tungstenite::accept(stream) {
-            Ok(websocket) => websocket_session(websocket, module.unwrap(), peer),
+            Ok(websocket) => websocket_session(websocket, module.unwrap(), peer, may_write),
             Err(accept_error) => wbs_log::warn("IS-12", &format!("upgrade from {peer}: {accept_error}")),
         }
         return;
