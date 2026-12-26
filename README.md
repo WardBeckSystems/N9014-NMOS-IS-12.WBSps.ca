@@ -331,6 +331,14 @@ See [midi/README.md](midi/README.md) and [midi/profile.json](midi/profile.json).
 The profile is a draft under the development manufacturer identifier 7D. It is not registered with the MIDI Association.
 The XTM tool `tools/midi2_profiles.py` writes these files. Do not edit them by hand.
 
+## Test this repository alone
+
+A clone of this repository is enough: the shared crates come from git.
+
+```sh
+cargo test --locked --manifest-path rust/Cargo.toml
+```
+
 ## Licence
 
 © 2016 Tony Kuzub. Ward-Beck Systems is a trademark. See LICENSE.
