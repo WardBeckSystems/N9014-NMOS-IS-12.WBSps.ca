@@ -13,10 +13,12 @@
 
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::io::{Read, Write};
+use std::io::{Read};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
+use wbs_common::limit::{ConnectionLimit, MAXIMUM_CONNECTIONS};
+use wbs_common::response::Response;
 use wbs_common::bind::Binding;
 use wbs_common::guard;
 use wbs_plugin::params::Param;
@@ -220,18 +222,13 @@ fn node_answer(path: &str) -> Option<Value> {
 
 /// Writes an HTTP response and closes. Why: serve_connection() answers each request with it.
 fn respond(stream: &mut TcpStream, code: u16, content_type: &str, body: &str) {
-    let reason = match code {
-        200 => "OK",
-        403 => "Forbidden",
-        404 => "Not Found",
-        405 => "Method Not Allowed",
-        _ => "Error",
-    };
-    let _ = write!(
-        stream,
-        "HTTP/1.1 {code} {reason}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, OPTIONS\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    );
+    Response::new(code)
+        .header("Content-Type", content_type)
+        .header("Content-Length", body.len())
+        .header("Access-Control-Allow-Origin", "*")
+        .header("Access-Control-Allow-Methods", "GET, OPTIONS")
+        .header("Connection", "close")
+        .send(stream, body.as_bytes());
 }
 
 /// Serves one connection: an IS-12 WebSocket upgrade for a known module, else one GET of the Node API.
@@ -354,9 +351,8 @@ pub(crate) fn listen(port_number: u16, local: bool, every: std::time::Duration, 
         std::thread::Builder::new()
             .name("is12-node".into())
             .spawn(move || {
-                for connection in listener.incoming().flatten() {
-                    std::thread::Builder::new().name("is12-conn".into()).spawn(move || serve_connection(connection)).ok();
-                }
+                // each controller session holds a place while it is connected
+                ConnectionLimit::new("IS-12", MAXIMUM_CONNECTIONS).serve(listener, "is12-conn", serve_connection);
             })
             .ok();
         wbs_log::info(
@@ -406,6 +402,7 @@ pub fn status(advertise: bool, control: bool) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Write;
 
     /// The node binds this machine only when it does not announce (Tap #77); a port taken
     /// at the start serves soon after it is freed, and runs the watcher then (Tap #74).
