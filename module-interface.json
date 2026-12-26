@@ -4,11 +4,12 @@
   "path": "NMOS-IS-12.WBSps.ca",
   "shell": {
     "repository": "https://github.com/WardBeckSystems/XTM.WBSps.ca.git",
-    "commit": "a9f051b65b3c317d087279e534c4ec13c90a34f0"
+    "commit": "68160fcf43cb08d4e4d8f3a2211cd51bd8cf2bed"
   },
   "takes": {
     "shell": [
       "src/app/api-hover",
+      "src/app/ask",
       "src/core/tap-base",
       "src/modules/nmos",
       "src/modules/visible-loop"

@@ -23,6 +23,7 @@ import { ShownTimer } from '../../src/modules/visible-loop';
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
 import { mountToolkit } from '../../src/modules/nmos';
 import { tapBase } from '../../src/core/tap-base';
+import { tell } from '../../src/app/ask';
 
 /** The TAP's address. Why: the face reads and writes /api/is12 there. */
 const DAEMON = tapBase();
@@ -134,7 +135,7 @@ export class Is12View {
       const box = this.element.querySelector<HTMLTextAreaElement>('[data-is12-url]')!;
       const url = box.value.trim();
       if (!url) return;
-      this.post({ add: url }).then((reply) => { if (reply?.error) alert(reply.error); else if (url.startsWith('ws')) this.open(url); });
+      this.post({ add: url }).then((reply) => { if (reply?.error) void tell(reply.error); else if (url.startsWith('ws')) this.open(url); });
       box.value = '';
       return;
     }
