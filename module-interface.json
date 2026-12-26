@@ -1,0 +1,39 @@
+{
+  "format": 1,
+  "interfaceVersion": 1,
+  "path": "NMOS-IS-12.WBSps.ca",
+  "shell": {
+    "repository": "https://github.com/WardBeckSystems/XTM.WBSps.ca.git",
+    "commit": "a9f051b65b3c317d087279e534c4ec13c90a34f0"
+  },
+  "takes": {
+    "shell": [
+      "src/app/api-hover",
+      "src/core/tap-base",
+      "src/modules/nmos",
+      "src/modules/visible-loop"
+    ],
+    "otherModules": [],
+    "packages": [],
+    "audioTapWorkspace": [
+      "(the workspace itself)",
+      "mdns-sd",
+      "serde_json",
+      "tungstenite",
+      "ureq",
+      "wbs-common",
+      "wbs-log",
+      "wbs-net",
+      "wbs-nmos-model",
+      "wbs-plugin",
+      "wbs-plugin-build",
+      "wbs-sdp"
+    ],
+    "gitCrates": [],
+    "outside": []
+  },
+  "selfContained": false,
+  "notYet": [
+    "its Rust crate builds only inside the Audio Tap workspace"
+  ]
+}
