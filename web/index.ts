@@ -24,15 +24,13 @@ import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
 import { mountToolkit } from '../../src/modules/nmos';
 import { tapBase } from '../../src/core/tap-base';
 import { tell } from '../../src/app/ask';
+import { escapeMarkup } from '../../src/core/escape-markup';
 
 /** The TAP's address. Why: the face reads and writes /api/is12 there. */
 const DAEMON = tapBase();
 /** The time between two polls. Why: the tree follows the device live. */
 const POLL_MILLISECONDS = 2000;
 
-/** Escapes text for HTML (HyperText Markup Language). Why: names and values come from the network. */
-const escapeHtml = (text: unknown) =>
-  String(text ?? '').replace(/[&<>"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[character]!));
 /** Gives a property id as "<level>p<index>". Why: the edit keys and data attributes use it. */
 const idKey = (id: any) => `${id?.level}p${id?.index}`;
 /** Gives a property's value, short: JSON (JavaScript Object Notation) text as its JSON, a cut one as its preview. Why: one line for each property. */
@@ -243,15 +241,15 @@ export class Is12View {
     const mine = (transmit.devices ?? []).map((device: any) => {
       const sessionCount = device.sessions?.length ?? 0;
       const sub = `${device.blocks?.length ?? 0} API${sessionCount ? ` · ${sessionCount} ctl` : ''}`;
-      return `<div class="dv-row${openClass(device.href)}${sessionCount ? ' dv-live' : ''}" data-is12-open="${escapeHtml(device.href)}" title="${escapeHtml(device.href)}"><span class="dv-strip">
-        <span class="dv-name">${escapeHtml(String(device.module).toUpperCase())}</span><span class="dv-sub">${escapeHtml(sub)}</span></span>${KEY}</div>`;
+      return `<div class="dv-row${openClass(device.href)}${sessionCount ? ' dv-live' : ''}" data-is12-open="${escapeMarkup(device.href)}" title="${escapeMarkup(device.href)}"><span class="dv-strip">
+        <span class="dv-name">${escapeMarkup(String(device.module).toUpperCase())}</span><span class="dv-sub">${escapeMarkup(sub)}</span></span>${KEY}</div>`;
     });
     this.element.querySelector('[data-is12-list="mine"]')!.innerHTML = this.rackModules('MODULES', mine, 'No modules');
     const manual = new Set(receive.manual ?? []);
     const heard = (receive.endpoints ?? []).filter((endpoint: any) => !endpoint.mine).map((endpoint: any) => {
-      const removeButton = manual.has(endpoint.href) ? `<button type="button" class="dv-x" data-is12-rm="${escapeHtml(endpoint.href)}" aria-label="Forget ${escapeHtml(endpoint.label)}">×</button>` : '';
-      return `<div class="dv-row${openClass(endpoint.href)}${open?.href === endpoint.href && open?.state === 'live' ? ' dv-live' : ''}" data-is12-open="${escapeHtml(endpoint.href)}" title="${escapeHtml(endpoint.href)}"><span class="dv-strip">
-        <span class="dv-name">${escapeHtml(endpoint.label)}</span>${removeButton}<span class="dv-sub">${escapeHtml(endpoint.node)}</span></span>${KEY}</div>`;
+      const removeButton = manual.has(endpoint.href) ? `<button type="button" class="dv-x" data-is12-rm="${escapeMarkup(endpoint.href)}" aria-label="Forget ${escapeMarkup(endpoint.label)}">×</button>` : '';
+      return `<div class="dv-row${openClass(endpoint.href)}${open?.href === endpoint.href && open?.state === 'live' ? ' dv-live' : ''}" data-is12-open="${escapeMarkup(endpoint.href)}" title="${escapeMarkup(endpoint.href)}"><span class="dv-strip">
+        <span class="dv-name">${escapeMarkup(endpoint.label)}</span>${removeButton}<span class="dv-sub">${escapeMarkup(endpoint.node)}</span></span>${KEY}</div>`;
     });
     this.element.querySelector('[data-is12-list="heard"]')!.innerHTML = this.rackModules('HEARD', heard, 'Listening…');
 
@@ -270,18 +268,18 @@ export class Is12View {
     const state = open?.state ?? 'connecting';
     setTitle(`IS-12 ${state === 'live' ? label : `${label} · ${state.toUpperCase()}`}`);
     const objects: any[] = open?.objects ?? [];
-    this.element.querySelector('[data-is12-tree]')!.innerHTML = open?.error ? `<div class="dv-err">${escapeHtml(open.error)}</div>`
-      : objects.map((object) => `<div class="is12-obj${object.oid === this.oid ? ' is12-on' : ''}" data-is12-oid="${object.oid}" style="--is12-depth:${object.depth}" title="${escapeHtml(object.path.join('.'))} · oid ${object.oid}">
-          <span class="is12-role">${escapeHtml(object.role)}</span><span class="is12-class">${escapeHtml(object.className ?? '')}</span></div>`).join('');
+    this.element.querySelector('[data-is12-tree]')!.innerHTML = open?.error ? `<div class="dv-err">${escapeMarkup(open.error)}</div>`
+      : objects.map((object) => `<div class="is12-obj${object.oid === this.oid ? ' is12-on' : ''}" data-is12-oid="${object.oid}" style="--is12-depth:${object.depth}" title="${escapeMarkup(object.path.join('.'))} · oid ${object.oid}">
+          <span class="is12-role">${escapeMarkup(object.role)}</span><span class="is12-class">${escapeMarkup(object.className ?? '')}</span></div>`).join('');
     const picked = this.pickedObject();
     if (!picked) { this.element.querySelector('[data-is12-props]')!.innerHTML = ''; return; }
     const propertyRows = (picked.props ?? []).map((property: any) => {
       const propertyKey = idKey(property.id), canSet = property.readOnly === false;
-      const valueHtml = property.status !== 200 ? `<b class="dv-err">${escapeHtml(property.status)} ${escapeHtml(property.error ?? '')}</b>`
-        : this.editing === propertyKey ? `<input class="is12-edit" value="${escapeHtml(typeof property.value === 'string' ? property.value : property.value === null ? '' : JSON.stringify(property.value))}" aria-label="${escapeHtml(property.name)}">`
-        : `<span class="is12-val">${escapeHtml(show(property.value))}</span>`;
-      return `<div class="is12-prop${canSet ? ' is12-rw' : ''}"${canSet ? ` data-is12-set="${propertyKey}"` : ''} title="${escapeHtml(`${propertyKey} ${property.typeName ?? 'any'}${property.sequence ? '[]' : ''}${canSet ? ' · click to set' : ' · read only'}`)}">
-        <span class="is12-pname">${escapeHtml(property.name)}</span>${valueHtml}</div>`;
+      const valueHtml = property.status !== 200 ? `<b class="dv-err">${escapeMarkup(property.status)} ${escapeMarkup(property.error ?? '')}</b>`
+        : this.editing === propertyKey ? `<input class="is12-edit" value="${escapeMarkup(typeof property.value === 'string' ? property.value : property.value === null ? '' : JSON.stringify(property.value))}" aria-label="${escapeMarkup(property.name)}">`
+        : `<span class="is12-val">${escapeMarkup(show(property.value))}</span>`;
+      return `<div class="is12-prop${canSet ? ' is12-rw' : ''}"${canSet ? ` data-is12-set="${propertyKey}"` : ''} title="${escapeMarkup(`${propertyKey} ${property.typeName ?? 'any'}${property.sequence ? '[]' : ''}${canSet ? ' · click to set' : ' · read only'}`)}">
+        <span class="is12-pname">${escapeMarkup(property.name)}</span>${valueHtml}</div>`;
     }).join('');
     // An API block takes a POST (its Post method, 3m1),
     // only where the path takes a POST (its methods property tells).
@@ -290,7 +288,7 @@ export class Is12View {
       && (!Array.isArray(methods) || methods.includes('POST'));
     const tools = post ? `<div class="dv-add"><textarea rows="2" spellcheck="false" data-is12-body placeholder="{ JSON body }" aria-label="POST body"></textarea>
         <div class="dv-add-row"><button type="button" class="wbs-key dv-btn" data-is12-act="post">POST</button></div></div>` : '';
-    this.element.querySelector('[data-is12-props]')!.innerHTML = `<div class="is12-head">${escapeHtml(picked.path.join('.'))} · oid ${picked.oid}</div>${propertyRows}${tools}<div class="is12-msg${this.message.bad ? ' dv-bad' : ''}" data-is12-msg>${escapeHtml(this.message.text)}</div>`;
+    this.element.querySelector('[data-is12-props]')!.innerHTML = `<div class="is12-head">${escapeMarkup(picked.path.join('.'))} · oid ${picked.oid}</div>${propertyRows}${tools}<div class="is12-msg${this.message.bad ? ' dv-bad' : ''}" data-is12-msg>${escapeMarkup(this.message.text)}</div>`;
   }
 
   /** Tells what a control here is on the TAP, for the card that a resting pointer opens. Why: the API hover card. */
