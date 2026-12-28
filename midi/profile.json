@@ -33,9 +33,234 @@
       "resources": [
         "ResourceList",
         "DeviceInfo",
-        "State"
+        "State",
+        "X-Blocks"
       ],
-      "parameters": []
+      "parameters": [],
+      "blocks": [
+        {
+          "name": "N9014-NODE/tap",
+          "label": "PLUGINS + PARAMETERS",
+          "role": "input",
+          "parameters": []
+        },
+        {
+          "name": "N9014-NODE/model",
+          "label": "DEVICE MODEL",
+          "role": "store",
+          "parameters": []
+        },
+        {
+          "name": "N9014-NODE/http",
+          "label": "IS-04 NODE API",
+          "role": "output",
+          "parameters": []
+        },
+        {
+          "name": "N9014-NODE/access",
+          "label": "ORIGIN + PEER CHECK",
+          "role": "switch",
+          "parameters": []
+        },
+        {
+          "name": "N9014-NODE/session",
+          "label": "IS-12 SESSION",
+          "role": "input",
+          "parameters": []
+        },
+        {
+          "name": "N9014-NODE/invoke",
+          "label": "COMMAND INVOKE",
+          "role": "processor",
+          "parameters": []
+        },
+        {
+          "name": "N9014-NODE/control",
+          "label": "CONTROL SWITCH",
+          "role": "switch",
+          "parameters": []
+        },
+        {
+          "name": "N9014-NODE/host",
+          "label": "TAP ROUTES",
+          "role": "output",
+          "parameters": []
+        },
+        {
+          "name": "N9014-NODE/watcher",
+          "label": "WATCHER",
+          "role": "detector",
+          "parameters": []
+        },
+        {
+          "name": "N9014-NODE/notify",
+          "label": "NOTIFICATIONS",
+          "role": "output",
+          "parameters": []
+        },
+        {
+          "name": "N9014-NODE/registrar",
+          "label": "REGISTRATION",
+          "role": "control",
+          "parameters": []
+        },
+        {
+          "name": "N9014-CONTROLLER/sources",
+          "label": "NODES + QUERY APIS",
+          "role": "input",
+          "parameters": []
+        },
+        {
+          "name": "N9014-CONTROLLER/finder",
+          "label": "FINDER",
+          "role": "processor",
+          "parameters": []
+        },
+        {
+          "name": "N9014-CONTROLLER/heard",
+          "label": "HEARD LIST",
+          "role": "store",
+          "parameters": []
+        },
+        {
+          "name": "N9014-CONTROLLER/open",
+          "label": "OPEN REQUEST",
+          "role": "control",
+          "parameters": []
+        },
+        {
+          "name": "N9014-CONTROLLER/client",
+          "label": "IS-12 CLIENT",
+          "role": "input",
+          "parameters": []
+        },
+        {
+          "name": "N9014-CONTROLLER/walk",
+          "label": "TREE WALK",
+          "role": "processor",
+          "parameters": []
+        },
+        {
+          "name": "N9014-CONTROLLER/tree",
+          "label": "DEVICE TREE",
+          "role": "store",
+          "parameters": []
+        },
+        {
+          "name": "N9014-CONTROLLER/command",
+          "label": "SET / INVOKE",
+          "role": "control",
+          "parameters": []
+        },
+        {
+          "name": "N9014-CONTROLLER/reply",
+          "label": "GET /api/is12",
+          "role": "output",
+          "parameters": []
+        }
+      ],
+      "connections": [
+        {
+          "source": "N9014-NODE/tap",
+          "destination": "N9014-NODE/model",
+          "control": false
+        },
+        {
+          "source": "N9014-NODE/model",
+          "destination": "N9014-NODE/http",
+          "control": false
+        },
+        {
+          "source": "N9014-NODE/model",
+          "destination": "N9014-NODE/invoke",
+          "control": false
+        },
+        {
+          "source": "N9014-NODE/session",
+          "destination": "N9014-NODE/invoke",
+          "control": false
+        },
+        {
+          "source": "N9014-NODE/invoke",
+          "destination": "N9014-NODE/host",
+          "control": false
+        },
+        {
+          "source": "N9014-NODE/invoke",
+          "destination": "N9014-NODE/notify",
+          "control": false
+        },
+        {
+          "source": "N9014-NODE/host",
+          "destination": "N9014-NODE/watcher",
+          "control": false
+        },
+        {
+          "source": "N9014-NODE/watcher",
+          "destination": "N9014-NODE/notify",
+          "control": false
+        },
+        {
+          "source": "N9014-NODE/http",
+          "destination": "N9014-NODE/registrar",
+          "control": false
+        },
+        {
+          "source": "N9014-NODE/access",
+          "destination": "N9014-NODE/session",
+          "control": true
+        },
+        {
+          "source": "N9014-NODE/control",
+          "destination": "N9014-NODE/invoke",
+          "control": true
+        },
+        {
+          "source": "N9014-NODE/control",
+          "destination": "N9014-NODE/registrar",
+          "control": true
+        },
+        {
+          "source": "N9014-CONTROLLER/sources",
+          "destination": "N9014-CONTROLLER/finder",
+          "control": false
+        },
+        {
+          "source": "N9014-CONTROLLER/finder",
+          "destination": "N9014-CONTROLLER/heard",
+          "control": false
+        },
+        {
+          "source": "N9014-CONTROLLER/heard",
+          "destination": "N9014-CONTROLLER/reply",
+          "control": false
+        },
+        {
+          "source": "N9014-CONTROLLER/client",
+          "destination": "N9014-CONTROLLER/walk",
+          "control": false
+        },
+        {
+          "source": "N9014-CONTROLLER/walk",
+          "destination": "N9014-CONTROLLER/tree",
+          "control": false
+        },
+        {
+          "source": "N9014-CONTROLLER/tree",
+          "destination": "N9014-CONTROLLER/reply",
+          "control": false
+        },
+        {
+          "source": "N9014-CONTROLLER/open",
+          "destination": "N9014-CONTROLLER/client",
+          "control": true
+        },
+        {
+          "source": "N9014-CONTROLLER/command",
+          "destination": "N9014-CONTROLLER/client",
+          "control": true
+        }
+      ]
     }
   ]
 }
