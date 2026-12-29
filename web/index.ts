@@ -278,7 +278,7 @@ export class Is12View {
       const valueHtml = property.status !== 200 ? `<b class="dv-err">${escapeMarkup(property.status)} ${escapeMarkup(property.error ?? '')}</b>`
         : this.editing === propertyKey ? `<input class="is12-edit" value="${escapeMarkup(typeof property.value === 'string' ? property.value : property.value === null ? '' : JSON.stringify(property.value))}" aria-label="${escapeMarkup(property.name)}">`
         : `<span class="is12-val">${escapeMarkup(show(property.value))}</span>`;
-      return `<div class="is12-prop${canSet ? ' is12-rw' : ''}"${canSet ? ` data-is12-set="${propertyKey}"` : ''} title="${escapeMarkup(`${propertyKey} ${property.typeName ?? 'any'}${property.sequence ? '[]' : ''}${canSet ? ' · click to set' : ' · read only'}`)}">
+      return `<div class="is12-prop${canSet ? ' is12-rw' : ''}"${canSet ? ` data-is12-set="${escapeMarkup(propertyKey)}"` : ''} title="${escapeMarkup(`${propertyKey} ${property.typeName ?? 'any'}${property.sequence ? '[]' : ''}${canSet ? ' · click to set' : ' · read only'}`)}">
         <span class="is12-pname">${escapeMarkup(property.name)}</span>${valueHtml}</div>`;
     }).join('');
     // An API block takes a POST (its Post method, 3m1),
