@@ -1,0 +1,260 @@
+{"format": 1, "devices": [
+{
+ "device": "N9014-NODE",
+ "title": "NMOS IS-12 Node and Modules",
+ "plugin": "is12",
+ "source": [
+  "rust/src/plugin.rs",
+  "rust/src/lib.rs",
+  "rust/src/server.rs",
+  "rust/src/session.rs",
+  "rust/src/host.rs",
+  "rust/src/registrar.rs",
+  "midi/profile.json"
+ ],
+ "blocks": [
+  {
+   "id": "tap",
+   "label": "PLUGINS + PARAMETERS",
+   "role": "input",
+   "does": "One device per served module, its /api routes and registry parameters; synced each 2 s for 2 min, then 10 s",
+   "parameters": []
+  },
+  {
+   "id": "model",
+   "label": "DEVICE MODEL",
+   "role": "store",
+   "does": "MS-05-02 root block, managers, endpoint workers, parameter objects (wbs-nmos-model)",
+   "parameters": []
+  },
+  {
+   "id": "http",
+   "label": "IS-04 NODE API",
+   "role": "output",
+   "does": "GET only, v1.3 on :9014 (WBS_IS12_PORT); loopback unless the profile opens the LAN; bind retried each 30 s",
+   "parameters": []
+  },
+  {
+   "id": "access",
+   "label": "ORIGIN + PEER CHECK",
+   "role": "switch",
+   "does": "Unknown web origin gets 403; a caller not allowed by WBS_CONTROL_PEERS may only read and subscribe",
+   "parameters": []
+  },
+  {
+   "id": "session",
+   "label": "IS-12 SESSION",
+   "role": "input",
+   "does": "ws://host:9014/x-nmos/ncp/v1.0/<module>: command handles 1 to 65535, subscriptions",
+   "parameters": []
+  },
+  {
+   "id": "invoke",
+   "label": "COMMAND INVOKE",
+   "role": "processor",
+   "does": "Get, Set and methods on a copy of the device per frame; user labels kept in is12.json",
+   "parameters": []
+  },
+  {
+   "id": "control",
+   "label": "CONTROL SWITCH",
+   "role": "switch",
+   "does": "ADVERTISE and CONTROL, on by default; Post and parameter writes need CONTROL",
+   "parameters": []
+  },
+  {
+   "id": "host",
+   "label": "TAP ROUTES",
+   "role": "output",
+   "does": "Route GET/POST, parameter set and BCP-008 monitors",
+   "parameters": []
+  },
+  {
+   "id": "watcher",
+   "label": "WATCHER",
+   "role": "detector",
+   "does": "Each 1 s, only for subscribed objects: values and monitors that changed",
+   "parameters": []
+  },
+  {
+   "id": "notify",
+   "label": "NOTIFICATIONS",
+   "role": "output",
+   "does": "property-changed to each subscribed session",
+   "parameters": []
+  },
+  {
+   "id": "registrar",
+   "label": "REGISTRATION",
+   "role": "control",
+   "does": "Registry with heartbeat each 5 s, else peer to peer after 5 s; only while ADVERTISE",
+   "parameters": []
+  }
+ ],
+ "connections": [
+  [
+   "tap",
+   "model"
+  ],
+  [
+   "model",
+   "http"
+  ],
+  [
+   "model",
+   "invoke"
+  ],
+  [
+   "session",
+   "invoke"
+  ],
+  [
+   "invoke",
+   "host"
+  ],
+  [
+   "invoke",
+   "notify"
+  ],
+  [
+   "host",
+   "watcher"
+  ],
+  [
+   "watcher",
+   "notify"
+  ],
+  [
+   "http",
+   "registrar"
+  ],
+  [
+   "access",
+   "session",
+   "control"
+  ],
+  [
+   "control",
+   "invoke",
+   "control"
+  ],
+  [
+   "control",
+   "registrar",
+   "control"
+  ]
+ ]
+},
+{
+ "device": "N9014-CONTROLLER",
+ "title": "NMOS IS-12 Heard and Device",
+ "plugin": "is12",
+ "source": [
+  "rust/src/plugin.rs",
+  "rust/src/lib.rs",
+  "rust/src/finder.rs",
+  "rust/src/controller.rs"
+ ],
+ "blocks": [
+  {
+   "id": "sources",
+   "label": "NODES + QUERY APIS",
+   "role": "input",
+   "does": "Bonjour, this Tap's node on 127.0.0.1 and URLs added by hand",
+   "parameters": []
+  },
+  {
+   "id": "finder",
+   "label": "FINDER",
+   "role": "processor",
+   "does": "Each 10 s while asked (30 s): urn:x-nmos:control:ncp controls; dropped after 60 s",
+   "parameters": []
+  },
+  {
+   "id": "heard",
+   "label": "HEARD LIST",
+   "role": "store",
+   "does": "IS-12 endpoints by URL",
+   "parameters": []
+  },
+  {
+   "id": "open",
+   "label": "OPEN REQUEST",
+   "role": "control",
+   "does": "GET /api/is12?open=<ws url>; closes 20 s after the last ask",
+   "parameters": []
+  },
+  {
+   "id": "client",
+   "label": "IS-12 CLIENT",
+   "role": "input",
+   "does": "ws:// only; 3 s connect, 10 s per call",
+   "parameters": []
+  },
+  {
+   "id": "walk",
+   "label": "TREE WALK",
+   "role": "processor",
+   "does": "Member descriptors, class descriptors, every property in groups of 100, then subscribe",
+   "parameters": []
+  },
+  {
+   "id": "tree",
+   "label": "DEVICE TREE",
+   "role": "store",
+   "does": "Objects, properties and methods, updated by notifications",
+   "parameters": []
+  },
+  {
+   "id": "command",
+   "label": "SET / INVOKE",
+   "role": "control",
+   "does": "POST /api/is12 {set | invoke}; answer within 5 s",
+   "parameters": []
+  },
+  {
+   "id": "reply",
+   "label": "GET /api/is12",
+   "role": "output",
+   "does": "Endpoints and the open tree; a value over 4000 characters is cut to 600",
+   "parameters": []
+  }
+ ],
+ "connections": [
+  [
+   "sources",
+   "finder"
+  ],
+  [
+   "finder",
+   "heard"
+  ],
+  [
+   "heard",
+   "reply"
+  ],
+  [
+   "client",
+   "walk"
+  ],
+  [
+   "walk",
+   "tree"
+  ],
+  [
+   "tree",
+   "reply"
+  ],
+  [
+   "open",
+   "client",
+   "control"
+  ],
+  [
+   "command",
+   "client",
+   "control"
+  ]
+ ]
+}
+]}

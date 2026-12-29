@@ -1,5 +1,64 @@
 # NMOS IS-12 (N9014)
 
+<!-- made:blocks -->
+## Block diagrams
+
+Solid lines: audio or data. Dotted lines: side chain or control. What each block does: [BLOCKS.md](BLOCKS.md).
+
+### N9014-NODE NMOS IS-12 Node and Modules
+
+```mermaid
+flowchart LR
+    N9014_NODE__tap(["PLUGINS + PARAMETERS"])
+    N9014_NODE__model[("DEVICE MODEL")]
+    N9014_NODE__http(["IS-04 NODE API"])
+    N9014_NODE__access{{"ORIGIN + PEER CHECK"}}
+    N9014_NODE__session(["IS-12 SESSION"])
+    N9014_NODE__invoke["COMMAND INVOKE"]
+    N9014_NODE__control{{"CONTROL SWITCH"}}
+    N9014_NODE__host(["TAP ROUTES"])
+    N9014_NODE__watcher>"WATCHER"]
+    N9014_NODE__notify(["NOTIFICATIONS"])
+    N9014_NODE__registrar[["REGISTRATION"]]
+    N9014_NODE__tap --> N9014_NODE__model
+    N9014_NODE__model --> N9014_NODE__http
+    N9014_NODE__model --> N9014_NODE__invoke
+    N9014_NODE__session --> N9014_NODE__invoke
+    N9014_NODE__invoke --> N9014_NODE__host
+    N9014_NODE__invoke --> N9014_NODE__notify
+    N9014_NODE__host --> N9014_NODE__watcher
+    N9014_NODE__watcher --> N9014_NODE__notify
+    N9014_NODE__http --> N9014_NODE__registrar
+    N9014_NODE__access -.-> N9014_NODE__session
+    N9014_NODE__control -.-> N9014_NODE__invoke
+    N9014_NODE__control -.-> N9014_NODE__registrar
+```
+
+### N9014-CONTROLLER NMOS IS-12 Heard and Device
+
+```mermaid
+flowchart LR
+    N9014_CONTROLLER__sources(["NODES + QUERY APIS"])
+    N9014_CONTROLLER__finder["FINDER"]
+    N9014_CONTROLLER__heard[("HEARD LIST")]
+    N9014_CONTROLLER__open[["OPEN REQUEST"]]
+    N9014_CONTROLLER__client(["IS-12 CLIENT"])
+    N9014_CONTROLLER__walk["TREE WALK"]
+    N9014_CONTROLLER__tree[("DEVICE TREE")]
+    N9014_CONTROLLER__command[["SET / INVOKE"]]
+    N9014_CONTROLLER__reply(["GET /api/is12"])
+    N9014_CONTROLLER__sources --> N9014_CONTROLLER__finder
+    N9014_CONTROLLER__finder --> N9014_CONTROLLER__heard
+    N9014_CONTROLLER__heard --> N9014_CONTROLLER__reply
+    N9014_CONTROLLER__client --> N9014_CONTROLLER__walk
+    N9014_CONTROLLER__walk --> N9014_CONTROLLER__tree
+    N9014_CONTROLLER__tree --> N9014_CONTROLLER__reply
+    N9014_CONTROLLER__open -.-> N9014_CONTROLLER__client
+    N9014_CONTROLLER__command -.-> N9014_CONTROLLER__client
+```
+
+<!-- /made:blocks -->
+
 <!-- made:top -->
 | Module | What it does | Live module | Archive document | Core code |
 |---|---|---|---|---|
@@ -330,6 +389,14 @@ The Linux install profile `full` opens TCP (Transmission Control Protocol) port 
 See [midi/README.md](midi/README.md) and [midi/profile.json](midi/profile.json). The module publishes no parameters in it.
 The profile is a draft under the development manufacturer identifier 7D. It is not registered with the MIDI Association.
 The XTM tool `tools/midi2_profiles.py` writes these files. Do not edit them by hand.
+
+## Test this repository alone
+
+A clone of this repository is enough: the shared crates come from git.
+
+```sh
+cargo test --locked --manifest-path rust/Cargo.toml
+```
 
 ## Licence
 

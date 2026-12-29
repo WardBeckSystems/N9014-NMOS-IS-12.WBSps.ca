@@ -35,3 +35,11 @@ The command uses [test/module-test.json](test/module-test.json). It checks these
 
 Last test by hand: per the README, AMWA nmos-testing IS-12-01 (2026-12-09, v1.0) gave 106 pass, 0 fail (109 pass with
 invasive MS-05 testing). Against `…/ncp/v1.0/bcp008` (2026-12-12, 409 monitors): 119 pass, 0 fail.
+
+## Test this repository alone
+
+A clone of this repository is enough: the shared crates come from git.
+
+```sh
+cargo test --locked --manifest-path rust/Cargo.toml
+```
