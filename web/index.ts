@@ -73,7 +73,7 @@ export class Is12View {
           <button type="button" class="wbs-key dv-key" data-is12="control" title="Controllers may POST to the TAP's API (off: read only)">CONTROL</button>
         </div>
         <div class="is12-mode" data-is12-mode></div>
-        <!-- the NMOS TOOLKIT key (NMOS-IS-04.WBSps.ca/web/toolkit.ts; user, 2026-12-09: "a button an an IS-12 and IS-07 module") -->
+        <!-- the NMOS TOOLKIT key (SUB MODULE - NMOS-IS-04.WBSps.ca/web/toolkit.ts; user, 2026-12-09: "a button an an IS-12 and IS-07 module") -->
         <div data-nmos-kit></div>
         <div class="dv-add">
           <textarea rows="3" spellcheck="false" data-is12-url placeholder="ws://host:port/x-nmos/ncp/v1.0/… or http://node:port" aria-label="IS-12 device or NMOS node to add"></textarea>
