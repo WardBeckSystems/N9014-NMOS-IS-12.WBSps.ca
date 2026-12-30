@@ -1,7 +1,7 @@
 [package]
 name = "wbs-is12"
 description = "NMOS IS-12: every Tap module an IS-12 / MS-05-02 device (transmitters) and an IS-12 controller for the devices out there (receivers)"
-version = "26.12.22"
+version = "26.12.30"
 edition = "2021"
 license = "Apache-2.0"
 publish = false
