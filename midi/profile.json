@@ -33,10 +33,38 @@
       "resources": [
         "ResourceList",
         "DeviceInfo",
-        "State",
+        "X-State",
+        "X-ParameterList",
+        "X-Blocks",
         "X-Blocks"
       ],
-      "parameters": [],
+      "parameters": [
+        {
+          "path": "inputs/is12/node-controllers/source",
+          "group": "input",
+          "kind": "text"
+        },
+        {
+          "path": "inputs/is12/node-controllers/state",
+          "group": "input",
+          "kind": "enum",
+          "options": [
+            "null",
+            "connected",
+            "silent",
+            "active"
+          ]
+        },
+        {
+          "path": "inputs/is12/node-controllers/level_db",
+          "group": "input",
+          "kind": "number",
+          "min": -120.0,
+          "max": 24.0,
+          "step": 1.0,
+          "unit": "dB"
+        }
+      ],
       "blocks": [
         {
           "name": "N9014-NODE/tap",
