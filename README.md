@@ -71,6 +71,198 @@ flowchart LR
 **N9014** is the NMOS IS-12 module of the Ward-Beck console. Its number is the port of its node. In the XTM:
 NMOS → NMOS IS-12. The Ward-Beck Audio Tap's AMWA **NMOS IS-12** (Device Control & Monitoring), as a module: its face (`web/`, a tab of the XTM Discovery bay) and its Tap plugin (`rust/`, crate `wbs-is12`), together.
 
+## Manual
+
+<!-- made:manual -->
+The same manual is in the console: put the pointer on the module and press **?**.
+
+- N9014 NMOS IS-12 Node
+- N9014 NMOS IS-12 Modules
+- N9014 NMOS IS-12 Heard
+- N9014 NMOS IS-12 Device
+
+### N9014 NMOS IS-12 Node
+
+#### What it is for
+
+This module offers each module of the Audio Tap to outside controllers over NMOS IS-12. NMOS IS-12 is the standard for device control and monitoring. Use it to permit or stop control from outside, and to add a device by its address.
+
+#### How it works
+
+The Audio Tap runs an NMOS node on port 9014. Each Tap module is one device on it, and each parameter is one object. A controller connects to ws://\<computer>:9014/x-nmos/ncp/v1.0/\<module>. It can read, set and follow each value. The node registers with an NMOS registry, or it announces itself when there is none.
+
+#### On the face
+
+| No. | Control | What it does |
+|---|---|---|
+| 1 | **ADVERTISE** | Puts the node on the network, so that controllers find it. The key lights while it is on. It starts on. |
+| 2 | **CONTROL** | Permits controllers to set values. When it is off, they can only read. It starts on, and lights in a warning colour. |
+| 3 | **State screen** | Shows REGISTERED, PEER TO PEER, STARTING, OFF or DRY RUN, and the port. PORT TAKEN means that another program uses the port. |
+| 4 | **TOOLKIT** | Installs, starts and stops the NMOS toolkit: a registry and the test tool of AMWA (Advanced Media Workflow Association) in Docker. It says INSTALL, LAUNCH, TOOLKIT or DOCKER, as the state is. |
+| 5 | **REGISTRY and TESTING** | Shown only while the toolkit runs. Open the pages of the toolkit. |
+| 6 | **Address box** | Takes the address of an IS-12 device (ws://host:port/…) or of an NMOS node (http://host:port). |
+| 7 | **ADD** | Adds the address and keeps it. A ws:// address also opens at once in the wide module. |
+
+#### How to connect an outside controller
+
+1. Push ADVERTISE until it lights.
+2. Push CONTROL until it lights, if the controller must change values.
+3. Wait until the screen shows REGISTERED or PEER TO PEER.
+4. Open the controller, and pick a Tap module there.
+
+**Result:** The line of that module lights in IS-12 MODULES.
+
+#### How to protect the console from outside changes
+
+1. Push CONTROL until it is dark.
+2. Ask the operator of the controller to change a value.
+
+**Result:** The controller can still read, but its change is refused.
+
+#### How to add a device that was not found
+
+1. Type its ws:// address in the address box.
+2. Push ADD.
+3. Look at IS-12 HEARD.
+
+**Result:** The device is in the list, and its tree opens in the wide module.
+
+#### If something is wrong
+
+| What you see or hear | Why | What to do |
+|---|---|---|
+| The state screen shows NO TAP. | The Audio Tap does not run on this computer. | Start the Ward-Beck Audio Tap on this computer. If you do not have it, push the NO TAP screen to download it. |
+| The screen shows PORT TAKEN. | Another program on this computer uses port 9014. | Stop that program, or start the Tap with another port in WBS\_IS12\_PORT. |
+| The controller reads values but cannot set them. | CONTROL is off. | Push CONTROL until it lights. |
+| The controller does not find the node. | ADVERTISE is off, or the install profile of the Tap does not announce. | Push ADVERTISE. If that does not help, type the ws:// address in the controller. |
+
+#### Good to know
+
+- The Tap keeps ADVERTISE, CONTROL and your addresses after a restart.
+
+### N9014 NMOS IS-12 Modules
+
+#### What it is for
+
+This module lists the modules of this Audio Tap that a controller can reach. Use it to see who is connected, and to look at a module as a controller sees it.
+
+#### How it works
+
+Each line is one IS-12 device of the node. A push on a line opens the device in the wide module, over the same connection that a controller uses. More modules with a number follow when there are more than 8 devices.
+
+#### On the face
+
+| No. | Control | What it does |
+|---|---|---|
+| 1 | **List** | Shows the name of each Tap module, its number of API (Application Programming Interface) blocks and its number of controllers, ctl. A line lights while a controller is connected. Push a line to open it, and push it again to close it. |
+
+#### How to look at a Tap module as a controller sees it
+
+1. Push the line of the module.
+2. Look at the tree in the wide module.
+3. Push an object to read its values.
+4. Push the line again to close it.
+
+**Result:** The wide module shows the objects and the live values.
+
+#### How to find the address of a module for a controller
+
+1. Hold the pointer on the line.
+2. Read the ws:// address.
+3. Type it in the controller.
+
+**Result:** The line lights, and ctl shows one more controller.
+
+#### If something is wrong
+
+| What you see or hear | Why | What to do |
+|---|---|---|
+| The list shows “No modules”. | The Tap does not serve its node. | Look at the state screen of IS-12 NODE. |
+| A line is lit, but you connected no controller. | The wide module is also a controller while it shows that device. | Push the line again. It goes dark if no other controller is there. |
+
+### N9014 NMOS IS-12 Heard
+
+#### What it is for
+
+This module lists the IS-12 devices of other equipment on the network. Use it to open one and to read or set its values from the console.
+
+#### How it works
+
+The Audio Tap looks for devices every 10 s: by Bonjour, in registries and at the addresses that you added in IS-12 NODE. A push on a line opens the device in the wide module. The Tap closes it 20 s after nobody looks at it.
+
+#### On the face
+
+| No. | Control | What it does |
+|---|---|---|
+| 1 | **List** | Shows each device with its node on the second line. A line lights when the device is open and answers. Push it to open the device, and push it again to close it. |
+| 2 | **×** | On a line that you added. Forgets an address that you added by hand. |
+
+#### How to open a device on the network
+
+1. Find the device in the list.
+2. Push its line.
+3. Wait until the line lights.
+4. Look at the tree in the wide module.
+
+**Result:** You see all objects of the device, with live values.
+
+#### If something is wrong
+
+| What you see or hear | Why | What to do |
+|---|---|---|
+| The list shows “Listening…”. | No other IS-12 device announces itself. | Add its address in IS-12 NODE. |
+| A line does not light after a push. | The device does not answer. | Read the cause in the tree of the wide module. Then test the address and the port of the device. |
+| Your own Tap is not in this list. | The list shows only other equipment. | Look at IS-12 MODULES. |
+
+### N9014 NMOS IS-12 Device
+
+#### What it is for
+
+This wide module shows the inside of one IS-12 device: its objects and their values. Use it to read a setting of a device or to change it.
+
+#### How it works
+
+The tree at the left holds the objects as the device gives them. The list at the right holds the properties of the object that you push. The Audio Tap follows each change of the device, so the values are live. A change that you make goes to the device, and its answer shows below the list.
+
+#### On the face
+
+| No. | Control | What it does |
+|---|---|---|
+| 1 | **Tree** | Shows the objects of the device with their class. Push an object to see its properties. The first object is the root. |
+| 2 | **Properties** | Show the name and value of each property. A bold property can be changed. Push it, type the value and push Enter. Escape stops the change. |
+| 3 | **POST** | Only for an API block of a Tap module. Sends the JSON (JavaScript Object Notation) text in the box above it to the object. |
+| 4 | **Answer line** | Below the properties of an open object. Shows OK, or the number and text of the error. |
+
+#### How to change a value on a device
+
+1. Push the device in IS-12 HEARD or IS-12 MODULES.
+2. Push the object in the tree.
+3. Push the bold property, such as value.
+4. Type the new value and push Enter.
+5. Read the answer line.
+
+**Result:** The answer line shows OK, and the property shows the new value.
+
+#### How to read the limits of a parameter
+
+1. Push the parameter in the tree.
+2. Read minimum, maximum, step and unit in the properties.
+
+**Result:** You know which values the device takes.
+
+#### If something is wrong
+
+| What you see or hear | Why | What to do |
+|---|---|---|
+| A push on a property does nothing. | The property is not bold: the device permits only reading. | Look for a bold property, or change the setting on the device. |
+| The answer line shows an error, and the value does not change. | The device refused the change. Its control can be off. | For a module of this Tap, push CONTROL in IS-12 NODE until it lights. |
+| The title shows CONNECTING for a long time. | The device does not answer. | Push its line again to close it. Test the address, and open it again. |
+
+#### Good to know
+
+- For an on or off value, type true, on, yes or 1 for on. All other words are off.
+<!-- /made:manual -->
+
 ## Front
 
 <!-- made:front -->

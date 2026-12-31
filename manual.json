@@ -1,0 +1,290 @@
+{
+  "modules": [
+    {
+      "model": "N9014",
+      "name": "NMOS IS-12 Node",
+      "purpose": "This module offers each module of the Audio Tap to outside controllers over NMOS IS-12. NMOS IS-12 is the standard for device control and monitoring. Use it to permit or stop control from outside, and to add a device by its address.",
+      "works": "The Audio Tap runs an NMOS node on port 9014. Each Tap module is one device on it, and each parameter is one object. A controller connects to ws://<computer>:9014/x-nmos/ncp/v1.0/<module>. It can read, set and follow each value. The node registers with an NMOS registry, or it announces itself when there is none.",
+      "controls": [
+        {
+          "name": "ADVERTISE",
+          "does": "Puts the node on the network, so that controllers find it. The key lights while it is on. It starts on.",
+          "match": [
+            "[data-is12=\"advertise\"]"
+          ]
+        },
+        {
+          "name": "CONTROL",
+          "does": "Permits controllers to set values. When it is off, they can only read. It starts on, and lights in a warning colour.",
+          "match": [
+            "[data-is12=\"control\"]"
+          ]
+        },
+        {
+          "name": "State screen",
+          "does": "Shows REGISTERED, PEER TO PEER, STARTING, OFF or DRY RUN, and the port. PORT TAKEN means that another program uses the port.",
+          "match": [
+            "[data-is12-mode]"
+          ]
+        },
+        {
+          "name": "TOOLKIT",
+          "does": "Installs, starts and stops the NMOS toolkit: a registry and the test tool of AMWA (Advanced Media Workflow Association) in Docker. It says INSTALL, LAUNCH, TOOLKIT or DOCKER, as the state is.",
+          "match": [
+            "[data-kit=\"go\"]",
+            ".dv-m498-body"
+          ]
+        },
+        {
+          "name": "REGISTRY and TESTING",
+          "where": "Shown only while the toolkit runs",
+          "does": "Open the pages of the toolkit."
+        },
+        {
+          "name": "Address box",
+          "does": "Takes the address of an IS-12 device (ws://host:port/…) or of an NMOS node (http://host:port).",
+          "match": [
+            "[data-is12-url]"
+          ]
+        },
+        {
+          "name": "ADD",
+          "does": "Adds the address and keeps it. A ws:// address also opens at once in the wide module.",
+          "match": [
+            "[data-is12-act=\"add\"]"
+          ]
+        }
+      ],
+      "tasks": [
+        {
+          "title": "connect an outside controller",
+          "steps": [
+            "Push ADVERTISE until it lights.",
+            "Push CONTROL until it lights, if the controller must change values.",
+            "Wait until the screen shows REGISTERED or PEER TO PEER.",
+            "Open the controller, and pick a Tap module there."
+          ],
+          "result": "The line of that module lights in IS-12 MODULES."
+        },
+        {
+          "title": "protect the console from outside changes",
+          "steps": [
+            "Push CONTROL until it is dark.",
+            "Ask the operator of the controller to change a value."
+          ],
+          "result": "The controller can still read, but its change is refused."
+        },
+        {
+          "title": "add a device that was not found",
+          "steps": [
+            "Type its ws:// address in the address box.",
+            "Push ADD.",
+            "Look at IS-12 HEARD."
+          ],
+          "result": "The device is in the list, and its tree opens in the wide module."
+        }
+      ],
+      "faults": [
+        {
+          "sign": "The state screen shows NO TAP.",
+          "cause": "The Audio Tap does not run on this computer.",
+          "remedy": "Start the Ward-Beck Audio Tap on this computer. If you do not have it, push the NO TAP screen to download it."
+        },
+        {
+          "sign": "The screen shows PORT TAKEN.",
+          "cause": "Another program on this computer uses port 9014.",
+          "remedy": "Stop that program, or start the Tap with another port in WBS_IS12_PORT."
+        },
+        {
+          "sign": "The controller reads values but cannot set them.",
+          "cause": "CONTROL is off.",
+          "remedy": "Push CONTROL until it lights."
+        },
+        {
+          "sign": "The controller does not find the node.",
+          "cause": "ADVERTISE is off, or the install profile of the Tap does not announce.",
+          "remedy": "Push ADVERTISE. If that does not help, type the ws:// address in the controller."
+        }
+      ],
+      "notes": [
+        "The Tap keeps ADVERTISE, CONTROL and your addresses after a restart."
+      ]
+    },
+    {
+      "model": "N9014",
+      "name": "NMOS IS-12 Modules",
+      "purpose": "This module lists the modules of this Audio Tap that a controller can reach. Use it to see who is connected, and to look at a module as a controller sees it.",
+      "works": "Each line is one IS-12 device of the node. A push on a line opens the device in the wide module, over the same connection that a controller uses. More modules with a number follow when there are more than 8 devices.",
+      "controls": [
+        {
+          "name": "List",
+          "does": "Shows the name of each Tap module, its number of API (Application Programming Interface) blocks and its number of controllers, ctl. A line lights while a controller is connected. Push a line to open it, and push it again to close it.",
+          "match": [
+            ".dv-m498-body"
+          ]
+        }
+      ],
+      "tasks": [
+        {
+          "title": "look at a Tap module as a controller sees it",
+          "steps": [
+            "Push the line of the module.",
+            "Look at the tree in the wide module.",
+            "Push an object to read its values.",
+            "Push the line again to close it."
+          ],
+          "result": "The wide module shows the objects and the live values."
+        },
+        {
+          "title": "find the address of a module for a controller",
+          "steps": [
+            "Hold the pointer on the line.",
+            "Read the ws:// address.",
+            "Type it in the controller."
+          ],
+          "result": "The line lights, and ctl shows one more controller."
+        }
+      ],
+      "faults": [
+        {
+          "sign": "The list shows “No modules”.",
+          "cause": "The Tap does not serve its node.",
+          "remedy": "Look at the state screen of IS-12 NODE."
+        },
+        {
+          "sign": "A line is lit, but you connected no controller.",
+          "cause": "The wide module is also a controller while it shows that device.",
+          "remedy": "Push the line again. It goes dark if no other controller is there."
+        }
+      ]
+    },
+    {
+      "model": "N9014",
+      "name": "NMOS IS-12 Heard",
+      "purpose": "This module lists the IS-12 devices of other equipment on the network. Use it to open one and to read or set its values from the console.",
+      "works": "The Audio Tap looks for devices every 10 s: by Bonjour, in registries and at the addresses that you added in IS-12 NODE. A push on a line opens the device in the wide module. The Tap closes it 20 s after nobody looks at it.",
+      "controls": [
+        {
+          "name": "List",
+          "does": "Shows each device with its node on the second line. A line lights when the device is open and answers. Push it to open the device, and push it again to close it.",
+          "match": [
+            ".dv-m498-body"
+          ]
+        },
+        {
+          "name": "×",
+          "where": "On a line that you added",
+          "does": "Forgets an address that you added by hand.",
+          "match": [
+            ".dv-x"
+          ]
+        }
+      ],
+      "tasks": [
+        {
+          "title": "open a device on the network",
+          "steps": [
+            "Find the device in the list.",
+            "Push its line.",
+            "Wait until the line lights.",
+            "Look at the tree in the wide module."
+          ],
+          "result": "You see all objects of the device, with live values."
+        }
+      ],
+      "faults": [
+        {
+          "sign": "The list shows “Listening…”.",
+          "cause": "No other IS-12 device announces itself.",
+          "remedy": "Add its address in IS-12 NODE."
+        },
+        {
+          "sign": "A line does not light after a push.",
+          "cause": "The device does not answer.",
+          "remedy": "Read the cause in the tree of the wide module. Then test the address and the port of the device."
+        },
+        {
+          "sign": "Your own Tap is not in this list.",
+          "cause": "The list shows only other equipment.",
+          "remedy": "Look at IS-12 MODULES."
+        }
+      ]
+    },
+    {
+      "model": "N9014",
+      "name": "NMOS IS-12 Device",
+      "purpose": "This wide module shows the inside of one IS-12 device: its objects and their values. Use it to read a setting of a device or to change it.",
+      "works": "The tree at the left holds the objects as the device gives them. The list at the right holds the properties of the object that you push. The Audio Tap follows each change of the device, so the values are live. A change that you make goes to the device, and its answer shows below the list.",
+      "controls": [
+        {
+          "name": "Tree",
+          "does": "Shows the objects of the device with their class. Push an object to see its properties. The first object is the root.",
+          "match": [
+            "[data-is12-tree]"
+          ]
+        },
+        {
+          "name": "Properties",
+          "does": "Show the name and value of each property. A bold property can be changed. Push it, type the value and push Enter. Escape stops the change.",
+          "match": [
+            "[data-is12-props]"
+          ]
+        },
+        {
+          "name": "POST",
+          "where": "Only for an API block of a Tap module",
+          "does": "Sends the JSON (JavaScript Object Notation) text in the box above it to the object."
+        },
+        {
+          "name": "Answer line",
+          "where": "Below the properties of an open object",
+          "does": "Shows OK, or the number and text of the error.",
+          "match": [
+            "[data-is12-msg]"
+          ]
+        }
+      ],
+      "tasks": [
+        {
+          "title": "change a value on a device",
+          "steps": [
+            "Push the device in IS-12 HEARD or IS-12 MODULES.",
+            "Push the object in the tree.",
+            "Push the bold property, such as value.",
+            "Type the new value and push Enter.",
+            "Read the answer line."
+          ],
+          "result": "The answer line shows OK, and the property shows the new value."
+        },
+        {
+          "title": "read the limits of a parameter",
+          "steps": [
+            "Push the parameter in the tree.",
+            "Read minimum, maximum, step and unit in the properties."
+          ],
+          "result": "You know which values the device takes."
+        }
+      ],
+      "faults": [
+        {
+          "sign": "A push on a property does nothing.",
+          "cause": "The property is not bold: the device permits only reading.",
+          "remedy": "Look for a bold property, or change the setting on the device."
+        },
+        {
+          "sign": "The answer line shows an error, and the value does not change.",
+          "cause": "The device refused the change. Its control can be off.",
+          "remedy": "For a module of this Tap, push CONTROL in IS-12 NODE until it lights."
+        },
+        {
+          "sign": "The title shows CONNECTING for a long time.",
+          "cause": "The device does not answer.",
+          "remedy": "Push its line again to close it. Test the address, and open it again."
+        }
+      ],
+      "notes": [
+        "For an on or off value, type true, on, yes or 1 for on. All other words are off."
+      ]
+    }
+  ]
+}
