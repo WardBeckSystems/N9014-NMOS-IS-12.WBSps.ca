@@ -28,6 +28,12 @@ pub use crate::finder::{refresh_soon, start};
 const KEEP_OPEN: Duration = Duration::from_secs(20);
 /// The largest value (as JSON (JavaScript Object Notation) text) that the status gives whole. Why: a large value goes to the page as a preview.
 const BIG: usize = 4000;
+/// The most that the controller takes from one device: the length of a message, the objects, the properties of all of
+/// them, and the items that notifications add to one sequence. Why: each of them comes from the device and is kept.
+const LONGEST_MESSAGE: usize = 16 * 1024 * 1024;
+const MOST_OBJECTS: usize = 10_000;
+const MOST_PROPERTIES: usize = 200_000;
+const MOST_ITEMS: usize = 10_000;
 
 /// One command from the page to an open device, with the channel of its reply. Why: command() waits for the reply.
 struct Command {
@@ -161,7 +167,7 @@ fn apply(tree: &Arc<Mutex<Tree>>, message: &Value) {
                     (0, _) => property["value"] = value,
                     // SequenceItemAdded / Changed / Removed.
                     (1, _) => {
-                        if let Some(sequence) = property["value"].as_array_mut() {
+                        if let Some(sequence) = property["value"].as_array_mut().filter(|sequence| sequence.len() < MOST_ITEMS) {
                             sequence.push(value)
                         }
                     }
@@ -214,7 +220,8 @@ impl Connection {
             match self.read()? {
                 Some(message) if message["messageType"] == 1 => {
                     for response in message["responses"].as_array().into_iter().flatten() {
-                        if let Some(handle) = response["handle"].as_u64() {
+                        // Only what was asked: a device could give any number of others.
+                        if let Some(handle) = response["handle"].as_u64().filter(|handle| (first..self.next).contains(handle)) {
                             got.insert(handle, response["result"].clone());
                         }
                     }
@@ -239,6 +246,23 @@ impl Connection {
     }
 }
 
+/// The most blocks around an object. Why: `role_path` must end when a device says that two blocks own each other.
+const DEEPEST: usize = 64;
+
+/// Gives the roles from the root block down to the object `oid`, with its own role last.
+///
+/// Why: the page shows each object by its path. The owners come from the device.
+fn role_path(by_oid: &HashMap<u64, Value>, oid: u64) -> Vec<String> {
+    let mut path_parts = Vec::new();
+    let mut at = by_oid.get(&oid);
+    while let Some(object) = at.filter(|_| path_parts.len() < DEEPEST) {
+        path_parts.push(object["role"].as_str().unwrap_or("?").to_string());
+        at = object["owner"].as_u64().filter(|owner_oid| *owner_oid != object["oid"].as_u64().unwrap_or(0)).and_then(|owner_oid| by_oid.get(&owner_oid));
+    }
+    path_parts.reverse();
+    path_parts
+}
+
 /// The client thread of one open device: connect, walk the tree, subscribe, then live until the page stops wanting it.
 ///
 /// Why: want() starts it.
@@ -247,7 +271,8 @@ fn client(href: &str, tree: &Arc<Mutex<Tree>>, receiver: Receiver<Command>) -> R
     let address = (host.as_str(), port).to_socket_addrs().map_err(|resolve_error| resolve_error.to_string())?.next().ok_or("no address")?;
     let stream = TcpStream::connect_timeout(&address, Duration::from_secs(3)).map_err(|connect_error| format!("connect: {connect_error}"))?;
     stream.set_read_timeout(Some(Duration::from_secs(5))).ok();
-    let (websocket, _) = tungstenite::client(href, stream).map_err(|handshake_error| format!("WebSocket: {handshake_error}"))?;
+    let limits = tungstenite::protocol::WebSocketConfig::default().max_message_size(Some(LONGEST_MESSAGE)).max_frame_size(Some(LONGEST_MESSAGE));
+    let (websocket, _) = tungstenite::client::client_with_config(href, stream, Some(limits)).map_err(|handshake_error| format!("WebSocket: {handshake_error}"))?;
     let mut connection = Connection { websocket, next: 1 };
     connection.websocket.get_mut().set_read_timeout(Some(Duration::from_millis(100))).ok();
     tree.lock().unwrap().state = "walking".into();
@@ -259,6 +284,9 @@ fn client(href: &str, tree: &Arc<Mutex<Tree>>, receiver: Receiver<Command>) -> R
     }
     let mut objects_found: Vec<Value> = vec![json!({"oid": 1, "role": "root", "classId": [1, 1], "owner": null, "userLabel": null, "description": "root block"})];
     objects_found.extend(members["value"].as_array().cloned().unwrap_or_default());
+    if objects_found.len() > MOST_OBJECTS {
+        return Err(format!("the device has more than {MOST_OBJECTS} objects"));
+    }
     // The classes: from the device's class manager, else the standard's.
     let class_manager = objects_found.iter().find(|member| member["classId"] == json!([1, 3, 2])).and_then(|member| member["oid"].as_u64());
     let mut class_ids: Vec<Value> = Vec::new();
@@ -291,16 +319,7 @@ fn client(href: &str, tree: &Arc<Mutex<Tree>>, receiver: Receiver<Command>) -> R
     }
     // The role paths and the depth.
     let by_oid: HashMap<u64, Value> = objects_found.iter().filter_map(|object| Some((object["oid"].as_u64()?, object.clone()))).collect();
-    let path_of = |oid: u64| {
-        let mut path_parts = Vec::new();
-        let mut at = by_oid.get(&oid);
-        while let Some(object) = at {
-            path_parts.push(object["role"].as_str().unwrap_or("?").to_string());
-            at = object["owner"].as_u64().filter(|owner_oid| *owner_oid != object["oid"].as_u64().unwrap_or(0)).and_then(|owner_oid| by_oid.get(&owner_oid));
-        }
-        path_parts.reverse();
-        path_parts
-    };
+    let path_of = |oid: u64| role_path(&by_oid, oid);
     // Each property of each object.
     let mut gets: Vec<(u32, Value, Value)> = Vec::new();
     let mut want: Vec<(u32, Value)> = Vec::new();
@@ -311,6 +330,9 @@ fn client(href: &str, tree: &Arc<Mutex<Tree>>, receiver: Receiver<Command>) -> R
             gets.push((oid, json!({"level": 1, "index": 1}), json!({"id": property["id"]})));
             want.push((oid, property.clone()));
         }
+        if gets.len() > MOST_PROPERTIES {
+            return Err(format!("the device has more than {MOST_PROPERTIES} properties"));
+        }
     }
     let mut values = Vec::new();
     for chunk in gets.chunks(100) {
@@ -318,14 +340,13 @@ fn client(href: &str, tree: &Arc<Mutex<Tree>>, receiver: Receiver<Command>) -> R
     }
     {
         let mut tree_guard = tree.lock().unwrap();
+        // The properties are in the order of the objects: each object takes its own, and none is looked for twice.
+        let mut replies = want.iter().zip(&values).peekable();
         for object in &objects_found {
             let oid = object["oid"].as_u64().unwrap_or(0) as u32;
             let class_descriptor = classes.get(&object["classId"].to_string()).cloned().unwrap_or(Value::Null);
             let path = path_of(oid as u64);
-            let properties: Vec<Value> = want
-                .iter()
-                .zip(&values)
-                .filter(|((want_oid, _), _)| *want_oid == oid)
+            let properties: Vec<Value> = std::iter::from_fn(|| replies.next_if(|((want_oid, _), _)| *want_oid == oid))
                 .map(|((_, property), reply)| {
                     json!({"id": property["id"], "name": property["name"], "typeName": property["typeName"], "readOnly": property["isReadOnly"], "nullable": property["isNullable"],
                            "sequence": property["isSequence"], "status": reply["status"], "value": reply["value"], "error": reply["errorMessage"]})
@@ -425,4 +446,55 @@ pub fn status(opened: Option<&str>) -> Value {
     });
     json!({"endpoints": list, "open": tree, "apis": apis().values().map(|(kind, base, name)| json!({"kind": kind, "base": base, "name": name})).collect::<Vec<_>>(),
            "manual": crate::state().manual.clone(), "control_type": CONTROL_TYPE})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The path of an object goes from the root down, and ends when two blocks own each other.
+    #[test]
+    fn a_role_path_always_ends() {
+        let objects = |owner_of_two: u64| -> HashMap<u64, Value> {
+            [(1, "root", Value::Null), (2, "block", json!(owner_of_two)), (3, "gain", json!(2))].into_iter().map(|(oid, role, owner)| (oid, json!({"oid": oid, "role": role, "owner": owner}))).collect()
+        };
+        assert_eq!(role_path(&objects(1), 3), ["root", "block", "gain"]);
+        assert_eq!(role_path(&objects(3), 3).len(), DEEPEST);
+    }
+
+    /// A device on a free port of this computer. It answers the first command with `members`, and gives its address.
+    fn device(members: Value) -> String {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("ws://{}/", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let mut websocket = tungstenite::accept(listener.accept().unwrap().0).unwrap();
+            let asked: Value = serde_json::from_str(websocket.read().unwrap().to_text().unwrap()).unwrap();
+            let answer = json!({"messageType": 1, "responses": [{"handle": asked["commands"][0]["handle"], "result": {"status": 200, "value": members}}]});
+            let _ = websocket.send(Message::text(answer.to_string()));
+            let _ = websocket.read();
+        });
+        address
+    }
+
+    #[test]
+    fn a_device_with_too_many_objects_is_refused() {
+        let member = |oid: usize| json!({"oid": oid, "role": "r", "classId": [1], "owner": 1});
+        let address = device(Value::Array((2..MOST_OBJECTS + 3).map(member).collect()));
+        let error = client(&address, &Default::default(), channel().1).unwrap_err();
+        assert!(error.contains("more than 10000 objects"), "{error}");
+        let address = device(json!([{"oid": 2, "role": "x".repeat(LONGEST_MESSAGE), "classId": [1], "owner": 1}]));
+        let error = client(&address, &Default::default(), channel().1).unwrap_err();
+        assert!(error.to_lowercase().contains("too long") || error.contains("too big") || error.contains("Space limit"), "{error}");
+    }
+
+    #[test]
+    fn a_sequence_does_not_grow_without_end() {
+        let tree = Arc::new(Mutex::new(Tree::default()));
+        tree.lock().unwrap().objects.insert(2, json!({"props": [{"id": {"level": 1, "index": 1}, "value": []}]}));
+        let added = json!({"oid": 2, "eventData": {"propertyId": {"level": 1, "index": 1}, "changeType": 1, "value": 5}});
+        for _ in 0..3 {
+            apply(&tree, &json!({"notifications": vec![added.clone(); MOST_ITEMS]}));
+        }
+        assert_eq!(tree.lock().unwrap().objects[&2]["props"][0]["value"].as_array().unwrap().len(), MOST_ITEMS);
+    }
 }
