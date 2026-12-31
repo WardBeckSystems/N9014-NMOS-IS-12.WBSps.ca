@@ -236,6 +236,8 @@ fn respond(stream: &mut TcpStream, code: u16, content_type: &str, body: &str) {
 /// Why: start() starts one thread with it for each connection.
 fn serve_connection(mut stream: TcpStream) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+    // A caller that never reads must not hold its place for ever (its WebSocket too).
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
     let peer = stream.peer_addr().map(|address| address.to_string()).unwrap_or_default();
     // Peek at the request head. An upgrade goes to tungstenite unread.
     let mut buffer = vec![0u8; 16384];

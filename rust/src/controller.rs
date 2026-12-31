@@ -239,6 +239,23 @@ impl Connection {
     }
 }
 
+/// The most blocks around an object. Why: `role_path` must end when a device says that two blocks own each other.
+const DEEPEST: usize = 64;
+
+/// Gives the roles from the root block down to the object `oid`, with its own role last.
+///
+/// Why: the page shows each object by its path. The owners come from the device.
+fn role_path(by_oid: &HashMap<u64, Value>, oid: u64) -> Vec<String> {
+    let mut path_parts = Vec::new();
+    let mut at = by_oid.get(&oid);
+    while let Some(object) = at.filter(|_| path_parts.len() < DEEPEST) {
+        path_parts.push(object["role"].as_str().unwrap_or("?").to_string());
+        at = object["owner"].as_u64().filter(|owner_oid| *owner_oid != object["oid"].as_u64().unwrap_or(0)).and_then(|owner_oid| by_oid.get(&owner_oid));
+    }
+    path_parts.reverse();
+    path_parts
+}
+
 /// The client thread of one open device: connect, walk the tree, subscribe, then live until the page stops wanting it.
 ///
 /// Why: want() starts it.
@@ -291,16 +308,7 @@ fn client(href: &str, tree: &Arc<Mutex<Tree>>, receiver: Receiver<Command>) -> R
     }
     // The role paths and the depth.
     let by_oid: HashMap<u64, Value> = objects_found.iter().filter_map(|object| Some((object["oid"].as_u64()?, object.clone()))).collect();
-    let path_of = |oid: u64| {
-        let mut path_parts = Vec::new();
-        let mut at = by_oid.get(&oid);
-        while let Some(object) = at {
-            path_parts.push(object["role"].as_str().unwrap_or("?").to_string());
-            at = object["owner"].as_u64().filter(|owner_oid| *owner_oid != object["oid"].as_u64().unwrap_or(0)).and_then(|owner_oid| by_oid.get(&owner_oid));
-        }
-        path_parts.reverse();
-        path_parts
-    };
+    let path_of = |oid: u64| role_path(&by_oid, oid);
     // Each property of each object.
     let mut gets: Vec<(u32, Value, Value)> = Vec::new();
     let mut want: Vec<(u32, Value)> = Vec::new();
@@ -425,4 +433,19 @@ pub fn status(opened: Option<&str>) -> Value {
     });
     json!({"endpoints": list, "open": tree, "apis": apis().values().map(|(kind, base, name)| json!({"kind": kind, "base": base, "name": name})).collect::<Vec<_>>(),
            "manual": crate::state().manual.clone(), "control_type": CONTROL_TYPE})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The path of an object goes from the root down, and ends when two blocks own each other.
+    #[test]
+    fn a_role_path_always_ends() {
+        let objects = |owner_of_two: u64| -> HashMap<u64, Value> {
+            [(1, "root", Value::Null), (2, "block", json!(owner_of_two)), (3, "gain", json!(2))].into_iter().map(|(oid, role, owner)| (oid, json!({"oid": oid, "role": role, "owner": owner}))).collect()
+        };
+        assert_eq!(role_path(&objects(1), 3), ["root", "block", "gain"]);
+        assert_eq!(role_path(&objects(3), 3).len(), DEEPEST);
+    }
 }

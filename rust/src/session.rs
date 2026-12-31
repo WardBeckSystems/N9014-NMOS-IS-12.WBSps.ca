@@ -104,6 +104,13 @@ fn only_reads(kind: Option<&Kind>, method: (u32, u32)) -> bool {
     matches!((method, kind), ((1, 1) | (1, 3) | (1, 7), _) | ((2, 1..=4), Kind::Block(_)) | ((3, 1 | 2), Kind::ClassManager))
 }
 
+/// The most commands in one frame, and about how many bytes their results can have together.
+///
+/// Why: a small command can have a result of a megabyte (all members of the root block), and a frame has room for many
+/// thousands of commands.
+const MOST_COMMANDS: usize = 2000;
+const MOST_RESULT_BYTES: usize = 16 << 20;
+
 /// Handles one text frame (commands or subscriptions), and gives the frames to send back.
 ///
 /// Why: websocket_session() calls it for each text frame. A Set of a user label is kept in is12.json.
@@ -112,7 +119,11 @@ fn handle_text(module: &str, text: &str, subscriptions: &Arc<Mutex<HashSet<u32>>
     match message["messageType"].as_u64() {
         Some(0) => {
             let Some(commands) = message["commands"].as_array() else { return vec![protocol_error(400, "commands missing")] };
+            if commands.len() > MOST_COMMANDS {
+                return vec![protocol_error(400, "too many commands in one message")];
+            }
             let mut responses = Vec::new();
+            let mut result_bytes = 0;
             // Work on a copy, one for each frame: a Get can call the Tap's own routes (this one also).
             let Some(mut device_copy) = devices().get(module).cloned() else { return vec![protocol_error(404, "device gone")] };
             let host = FrameHost::default();
@@ -129,6 +140,10 @@ fn handle_text(module: &str, text: &str, subscriptions: &Arc<Mutex<HashSet<u32>>
                 let method = (method_level as u32, method_index as u32);
                 if !may_write && !only_reads(device_copy.objects.get(&(oid as u32)).map(|object| &object.kind), method) {
                     responses.push(json!({"handle": handle, "result": {"status": wbs_nmos_model::model::st::UNAUTHORIZED, "errorMessage": wbs_common::guard::CONTROL_PEER_REFUSAL}}));
+                    continue;
+                }
+                if result_bytes > MOST_RESULT_BYTES {
+                    responses.push(json!({"handle": handle, "result": {"status": 500, "errorMessage": "the answers to this message are too long: ask in several messages"}}));
                     continue;
                 }
                 let (result, changes) = device_copy.invoke(oid as u32, method, &arguments, &host);
@@ -159,6 +174,7 @@ fn handle_text(module: &str, text: &str, subscriptions: &Arc<Mutex<HashSet<u32>>
                         crate::save(&settings);
                     }
                 }
+                result_bytes += result.to_string().len();
                 responses.push(json!({"handle": handle, "result": result}));
                 notify(module, &changes);
             }
@@ -166,7 +182,10 @@ fn handle_text(module: &str, text: &str, subscriptions: &Arc<Mutex<HashSet<u32>>
         }
         Some(3) => {
             let Some(list) = message["subscriptions"].as_array() else { return vec![protocol_error(400, "subscriptions missing")] };
-            let oids: Vec<u32> = list.iter().filter_map(|oid| oid.as_u64()).map(|oid| oid as u32).collect();
+            // Only objects that the device has, each one time: the watcher looks at every subscribed object again and again.
+            let known: HashSet<u32> = devices().get(module).map(|device| device.objects.keys().copied().collect()).unwrap_or_default();
+            let mut taken = HashSet::new();
+            let oids: Vec<u32> = list.iter().filter_map(|oid| u32::try_from(oid.as_u64()?).ok()).filter(|oid| known.contains(oid) && taken.insert(*oid)).collect();
             *subscriptions.lock().unwrap() = oids.iter().copied().collect();
             vec![json!({"messageType": 4, "subscriptions": oids}).to_string()]
         }
@@ -295,6 +314,22 @@ pub(crate) fn watcher() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// One message has a limit of commands, and a subscription holds only objects of the device, each one time.
+    #[test]
+    fn a_message_has_limits() {
+        let module = "limittest";
+        devices().insert(module.into(), crate::model::Device::new(module, "limittest-id", "limittest", "1", &[]));
+        let subscriptions = Arc::new(Mutex::new(HashSet::new()));
+        let ask = |message: Value| serde_json::from_str::<Value>(&handle_text(module, &message.to_string(), &subscriptions, false)[0]).unwrap();
+        let command = json!({"handle": 1, "oid": 1, "methodId": {"level": 1, "index": 1}, "arguments": {"id": {"level": 1, "index": 1}}});
+        assert_eq!(ask(json!({"messageType": 0, "commands": vec![command.clone(); 3]}))["responses"].as_array().unwrap().len(), 3);
+        assert_eq!(ask(json!({"messageType": 0, "commands": vec![command; MOST_COMMANDS + 1]}))["messageType"], 5);
+        let many: Vec<u64> = [1, 1, (1 << 32) + 1].into_iter().chain(1_000_000..1_050_000).collect();
+        assert_eq!(ask(json!({"messageType": 3, "subscriptions": many}))["subscriptions"], json!([1]));
+        assert_eq!(subscriptions.lock().unwrap().len(), 1);
+        devices().remove(module);
+    }
 
     /// With WBS_CONTROL_PEERS set, a Set from an address that is not listed (and with no token) gets status 401 and
     /// changes nothing; a Get still answers, and a listed address sets.
