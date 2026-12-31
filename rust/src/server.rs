@@ -170,7 +170,8 @@ fn keep_devices() {
     let start = Instant::now();
     while !wbs_common::is_shutting_down() {
         std::thread::sleep(Duration::from_secs(if start.elapsed() < Duration::from_secs(120) { 2 } else { 10 }));
-        let added = sync_devices();
+        // Why: a plugin that fails must not end this thread
+        let added = wbs_common::guard(sync_devices).unwrap_or(0);
         if added > 0 {
             wbs_log::information("IS-12", &format!("{added} more device(s), {} in all", devices().len()));
         }
@@ -242,13 +243,15 @@ fn serve_connection(mut stream: TcpStream) {
     // Peek at the request head. An upgrade goes to tungstenite unread.
     let mut buffer = vec![0u8; 16384];
     let start = Instant::now();
-    let head = loop {
+    // The length in bytes is not the length of the text: each byte that is not UTF-8 (Unicode Transformation Format)
+    // becomes three.
+    let (head, head_length) = loop {
         let byte_count = match stream.peek(&mut buffer) {
             Ok(0) | Err(_) => return,
             Ok(byte_count) => byte_count,
         };
         if let Some(head_end) = buffer[..byte_count].windows(4).position(|window| window == b"\r\n\r\n") {
-            break String::from_utf8_lossy(&buffer[..head_end + 4]).to_string();
+            break (String::from_utf8_lossy(&buffer[..head_end + 4]).to_string(), head_end + 4);
         }
         if byte_count == buffer.len() || start.elapsed() > Duration::from_secs(5) {
             return;
@@ -267,7 +270,7 @@ fn serve_connection(mut stream: TcpStream) {
         let module = path.split('?').next().unwrap_or("").trim_end_matches('/').strip_prefix("/x-nmos/ncp/v1.0/").map(String::from);
         let known = module.as_ref().map(|module_name| devices().contains_key(module_name)).unwrap_or(false);
         if !known {
-            let _ = stream.read(&mut buffer[..head.len()]);
+            let _ = stream.read_exact(&mut buffer[..head_length]);
             respond(&mut stream, 404, "application/json", &json!({"code": 404, "error": format!("no IS-12 device at {path}"), "debug": null}).to_string());
             return;
         }
@@ -276,7 +279,7 @@ fn serve_connection(mut stream: TcpStream) {
         let header = |name: &str| head.lines().skip(1).find_map(|line| line.split_once(':').filter(|(key, _)| key.trim().eq_ignore_ascii_case(name)).map(|(_, value)| value.trim()));
         if !guard::node_may_write(header("origin"), header("host"), guard::policy()) {
             guard::log_refusal(&format!("origin {}", header("origin").unwrap_or_default()), "WebSocket", &format!("{path} on the IS-12 port"), &peer);
-            let _ = stream.read(&mut buffer[..head.len()]);
+            let _ = stream.read_exact(&mut buffer[..head_length]);
             respond(&mut stream, 403, "application/json", &json!({"code": 403, "error": "this web page may not control (WBS_ALLOW_ORIGINS)", "debug": null}).to_string());
             return;
         }
@@ -293,8 +296,7 @@ fn serve_connection(mut stream: TcpStream) {
         return;
     }
     // Read the head (a GET has no body).
-    let mut sink = vec![0u8; head.len()];
-    let _ = stream.read_exact(&mut sink);
+    let _ = stream.read_exact(&mut buffer[..head_length]);
     match method {
         "OPTIONS" => respond(&mut stream, 200, "text/plain", ""),
         "GET" | "HEAD" => match node_answer(&path) {
@@ -481,6 +483,23 @@ mod tests {
             let answer = open(origin);
             assert!(answer.starts_with("HTTP/1.1 101"), "{origin:?}: {answer}");
         }
+    }
+
+    /// The head of a refused upgrade can hold bytes that are not text; the refusal comes all the same.
+    #[test]
+    fn a_refused_upgrade_with_bytes_that_are_no_text_gets_its_answer() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut caller = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let server = listener.accept().unwrap().0;
+        let thread = std::thread::spawn(move || serve_connection(server));
+        let mut head = b"GET /x-nmos/ncp/v1.0/none HTTP/1.1\r\nUpgrade: websocket\r\nX-Bytes: ".to_vec();
+        head.extend([0xffu8; 8000]);
+        head.extend(b"\r\n\r\n");
+        caller.write_all(&head).unwrap();
+        let mut answer = [0u8; 12];
+        caller.read_exact(&mut answer).unwrap();
+        assert_eq!(&answer, b"HTTP/1.1 404");
+        thread.join().unwrap();
     }
 
     /// A plugin for the tests: its name. Why: the device list follows the plugins and their parameters.

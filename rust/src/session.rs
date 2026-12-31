@@ -253,7 +253,8 @@ pub(crate) fn watcher() {
         last.retain(|key, _| want.contains(key));
         // BCP-008: while a controller has the monitors' device open, read its list and values each second.
         if sessions().iter().any(|session| session.module == model::MONITORS_MODULE) {
-            let now = sync_monitors();
+            // Why: a plugin that fails must not end this thread
+            let Some(now) = wbs_common::guard(sync_monitors) else { continue };
             let subscribed_oids: HashSet<u32> = want.iter().filter(|(module, _)| module == model::MONITORS_MODULE).map(|(_, oid)| *oid).collect();
             let mut changes = Vec::new();
             for (oid, properties) in &now {
@@ -299,7 +300,7 @@ pub(crate) fn watcher() {
             }
             let path = devices().get(&module).and_then(|device| device.live_oids().into_iter().find(|(object_oid, _)| *object_oid == oid).map(|(_, path)| path));
             let Some(path) = path else { continue };
-            let Some(Ok(value)) = TapHost.get(&path) else { continue };
+            let Some(Some(Ok(value))) = wbs_common::guard(|| TapHost.get(&path)) else { continue };
             let text = value.to_string();
             let key = (module.clone(), oid);
             let changed = last.get(&key).map(|old| *old != text).unwrap_or(false);
