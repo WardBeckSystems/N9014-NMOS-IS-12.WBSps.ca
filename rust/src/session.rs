@@ -127,7 +127,7 @@ fn handle_text(module: &str, text: &str, subscriptions: &Arc<Mutex<HashSet<u32>>
                 };
                 let arguments = if command["arguments"].is_object() { command["arguments"].clone() } else { json!({}) };
                 let method = (method_level as u32, method_index as u32);
-                if !may_write && !only_reads(device_copy.objs.get(&(oid as u32)).map(|object| &object.kind), method) {
+                if !may_write && !only_reads(device_copy.objects.get(&(oid as u32)).map(|object| &object.kind), method) {
                     responses.push(json!({"handle": handle, "result": {"status": wbs_nmos_model::model::st::UNAUTHORIZED, "errorMessage": wbs_common::guard::CONTROL_PEER_REFUSAL}}));
                     continue;
                 }
@@ -136,13 +136,13 @@ fn handle_text(module: &str, text: &str, subscriptions: &Arc<Mutex<HashSet<u32>>
                     let mut all = devices();
                     if let Some(device) = all.get_mut(module) {
                         for (oid, _, _) in &changes {
-                            if let Some(object) = device_copy.objs.get(oid) {
+                            if let Some(object) = device_copy.objects.get(oid) {
                                 let mut object = object.clone();
                                 // A block keeps its present members: the device can have grown since the copy was made.
-                                if let Some(Kind::Block(members)) = device.objs.get(oid).map(|object| &object.kind) {
+                                if let Some(Kind::Block(members)) = device.objects.get(oid).map(|object| &object.kind) {
                                     object.kind = Kind::Block(members.clone());
                                 }
-                                device.objs.insert(*oid, object);
+                                device.objects.insert(*oid, object);
                             }
                         }
                     }
@@ -150,7 +150,7 @@ fn handle_text(module: &str, text: &str, subscriptions: &Arc<Mutex<HashSet<u32>>
                     if changes.iter().any(|change| change.1 == (1, 6)) {
                         let mut settings = state();
                         let module_labels = settings.labels.entry(module.to_string()).or_default();
-                        for object in device_copy.objs.values() {
+                        for object in device_copy.objects.values() {
                             match &object.user_label {
                                 Some(label) => module_labels.insert(object.oid, label.clone()),
                                 None => module_labels.remove(&object.oid),
@@ -182,7 +182,7 @@ pub(crate) fn websocket_session(mut websocket: WebSocket<TcpStream>, module: Str
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     let (sender, receiver): (Sender<String>, Receiver<String>) = channel();
     let subscriptions = Arc::new(Mutex::new(HashSet::new()));
-    sessions().push(Session { id, module: module.clone(), peer: peer.clone(), subscriptions: subscriptions.clone(), sender, since: wbs_common::now_f64() });
+    sessions().push(Session { id, module: module.clone(), peer: peer.clone(), subscriptions: subscriptions.clone(), sender, since: wbs_common::now_seconds() });
     crate::event(format!("controller {peer} opened {module}"));
     let _ = websocket.get_mut().set_read_timeout(Some(Duration::from_millis(50)));
     'run: while !wbs_common::is_shutting_down() {
@@ -266,7 +266,7 @@ pub(crate) fn watcher() {
                 continue;
             }
             // A parameter: the registry's value, as it is.
-            let parameter_path = devices().get(&module).and_then(|device| device.param_oids().into_iter().find(|(object_oid, _)| *object_oid == oid).map(|(_, path)| path));
+            let parameter_path = devices().get(&module).and_then(|device| device.parameter_oids().into_iter().find(|(object_oid, _)| *object_oid == oid).map(|(_, path)| path));
             if let Some(path) = parameter_path {
                 let value = wbs_plugin::params::value(&path);
                 let text = value.to_string();

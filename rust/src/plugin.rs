@@ -4,7 +4,7 @@
 //! Why it is a separate file: the Tap host knows a module only through its Plugin. lib.rs re-exports plug(), and the
 //! host calls it.
 
-use wbs_plugin::reply::loads_obj;
+use wbs_plugin::reply::loads_object;
 use wbs_plugin::{json_reply, Plugin, RouteResult};
 
 /// The IS-12 plugin. Why: the Tap host calls its route, its devices and its start.
@@ -30,7 +30,7 @@ impl Plugin for Is12 {
     }
     /// Answers POST /api/is12. Why: the IS-12 face's keys and edits.
     fn post(&self, path: &str, body: &str) -> Option<RouteResult> {
-        (path == "/api/is12").then(|| loads_obj(body).and_then(|body_object| crate::control(&body_object)).map(|value| json_reply(&value)))
+        (path == "/api/is12").then(|| loads_object(body).and_then(|body_object| crate::control(&body_object)).map(|value| json_reply(&value)))
     }
 }
 

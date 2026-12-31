@@ -179,7 +179,7 @@ fn apply(tree: &Arc<Mutex<Tree>>, message: &Value) {
                     }
                     _ => {}
                 }
-                property["changed"] = json!(wbs_common::now_f64());
+                property["changed"] = json!(wbs_common::now_seconds());
             }
         }
     }

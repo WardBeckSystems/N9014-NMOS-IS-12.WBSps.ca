@@ -50,16 +50,16 @@ impl Host for TapHost {
         state().control
     }
     /// Reads a parameter from the registry. Why: a parameter object's value.
-    fn param_value(&self, path: &str) -> Value {
+    fn parameter_value(&self, path: &str) -> Value {
         wbs_plugin::params::value(path)
     }
     /// Sets a parameter through its module. Why: Set on a parameter object.
-    fn param_set(&self, path: &str, value: &Value) -> Result<Value, String> {
+    fn parameter_set(&self, path: &str, value: &Value) -> Result<Value, String> {
         wbs_plugin::params::set(path, value)
     }
     /// Reads one BCP-008 monitor from the bcp008 module. Why: a monitor object's properties.
     fn monitor(&self, key: &str) -> Value {
-        // Percent-encode the key (qs_first decodes it).
+        // Percent-encode the key (query_value decodes it).
         let encoded_key: String = key.bytes().map(|byte| if byte.is_ascii_alphanumeric() || b"-_.:".contains(&byte) { (byte as char).to_string() } else { format!("%{byte:02X}") }).collect();
         let query = format!("key={encoded_key}");
         match wbs_plugin::route_get("/api/bcp008/monitor", &query).map(reply_json) {
@@ -102,12 +102,12 @@ impl Host for FrameHost {
         TapHost.control()
     }
     /// Reads a parameter (TapHost). Why: a parameter object's value.
-    fn param_value(&self, path: &str) -> Value {
-        TapHost.param_value(path)
+    fn parameter_value(&self, path: &str) -> Value {
+        TapHost.parameter_value(path)
     }
     /// Sets a parameter (TapHost). Why: Set on a parameter object.
-    fn param_set(&self, path: &str, value: &Value) -> Result<Value, String> {
-        TapHost.param_set(path, value)
+    fn parameter_set(&self, path: &str, value: &Value) -> Result<Value, String> {
+        TapHost.parameter_set(path, value)
     }
     /// Reads a monitor: from the frame's copy, else all monitors at the first ask. Why: one read for each frame.
     fn monitor(&self, key: &str) -> Value {

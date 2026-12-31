@@ -21,7 +21,7 @@ use wbs_common::limit::{ConnectionLimit, MAXIMUM_CONNECTIONS};
 use wbs_common::response::Response;
 use wbs_common::bind::Binding;
 use wbs_common::guard;
-use wbs_plugin::params::Param;
+use wbs_plugin::params::Parameter;
 
 use crate::host::TapHost;
 use crate::model::{self, Device, Kind};
@@ -39,7 +39,7 @@ pub use wbs_nmos_model::{href, uuid};
 
 /// Gives this host's IPv4 address. Why: the node's endpoints and the IS-12 hrefs give it.
 pub(crate) fn host() -> Ipv4Addr {
-    wbs_net::host_v4()
+    wbs_net::host_ip_version_4()
 }
 
 /// Gives the host name. Why: the ids and the labels start with it.
@@ -60,7 +60,7 @@ fn device_id(module: &str) -> String {
 /// Gives the time when the node started. Why: it is the version of the resources.
 fn started() -> f64 {
     static STARTED: OnceLock<f64> = OnceLock::new();
-    *STARTED.get_or_init(wbs_common::now_f64)
+    *STARTED.get_or_init(wbs_common::now_seconds)
 }
 
 /// Gives the NMOS (Networked Media Open Specifications) version "<seconds>:<nanoseconds>" of a resource that changed last at `t`. Why: IS-04 requires it.
@@ -70,7 +70,7 @@ fn version(time: f64) -> String {
 
 /// Gives the name and the MAC (Media Access Control) address of the interface that has the host's address (Linux `ip`). Why: the node's interfaces.
 fn interface() -> Option<(String, String)> {
-    let out = wbs_common::run_cmd(&["ip", "-o", "-4", "addr", "show"], Duration::from_secs(3))?;
+    let out = wbs_common::run_command(&["ip", "-o", "-4", "addr", "show"], Duration::from_secs(3))?;
     let want = host().to_string();
     let name = out.lines().find_map(|line| {
         let words: Vec<&str> = line.split_whitespace().collect();
@@ -113,7 +113,7 @@ fn sync_devices() -> usize {
     if *seen == now {
         return 0;
     }
-    let mut parameters_by_module: HashMap<&str, Vec<Param>> = HashMap::new();
+    let mut parameters_by_module: HashMap<&str, Vec<Parameter>> = HashMap::new();
     for entry in wbs_plugin::params::all() {
         parameters_by_module.entry(entry.param.module).or_default().push(entry.param);
     }
@@ -136,19 +136,19 @@ fn sync_devices() -> usize {
                 let paths: Vec<(&str, bool, bool)> = endpoints.iter().map(|endpoint| (endpoint.path.as_str(), endpoint.get, endpoint.post)).collect();
                 Device::new(name, &device_id(name), &format!("{}-{name}", host_name()), env!("CARGO_PKG_VERSION"), &paths)
             });
-            let have: HashSet<String> = device.objs.values().filter_map(|object| if let Kind::Param(parameter) = &object.kind { Some(parameter.path.clone()) } else { None }).collect();
-            let new: Vec<Param> = parameters_by_module.remove(name).unwrap_or_default().into_iter().filter(|parameter| !have.contains(&parameter.path)).collect();
+            let have: HashSet<String> = device.objects.values().filter_map(|object| if let Kind::Param(parameter) = &object.kind { Some(parameter.path.clone()) } else { None }).collect();
+            let new: Vec<Parameter> = parameters_by_module.remove(name).unwrap_or_default().into_iter().filter(|parameter| !have.contains(&parameter.path)).collect();
             if known && new.is_empty() {
                 continue;
             }
-            device.add_params(&new);
+            device.add_parameters(&new);
             for (oid, label) in labels.get(name).into_iter().flatten() {
-                if let Some(object) = device.objs.get_mut(oid) {
+                if let Some(object) = device.objects.get_mut(oid) {
                     object.user_label = Some(label.clone());
                 }
             }
             if known {
-                GREW.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(name.to_string(), wbs_common::now_f64());
+                GREW.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(name.to_string(), wbs_common::now_seconds());
                 grew.extend(device.get(1, (2, 2), &TapHost).ok().map(|members| (name, members)));
             } else {
                 added += 1;
@@ -172,7 +172,7 @@ fn keep_devices() {
         std::thread::sleep(Duration::from_secs(if start.elapsed() < Duration::from_secs(120) { 2 } else { 10 }));
         let added = sync_devices();
         if added > 0 {
-            wbs_log::info("IS-12", &format!("{added} more device(s), {} in all", devices().len()));
+            wbs_log::information("IS-12", &format!("{added} more device(s), {} in all", devices().len()));
         }
     }
 }
@@ -194,7 +194,7 @@ pub(crate) fn device_json(device: &Device) -> Value {
     let changed = GREW.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get(&device.module).copied().unwrap_or_else(started);
     json!({
         "id": device.uuid, "version": version(changed), "label": format!("{} · {}", device.module.to_uppercase(), host_name()),
-        "description": format!("Ward-Beck Audio Tap module {}: {} API block(s), {} parameter(s)", device.module, device.live_oids().len(), device.param_oids().len()),
+        "description": format!("Ward-Beck Audio Tap module {}: {} API block(s), {} parameter(s)", device.module, device.live_oids().len(), device.parameter_oids().len()),
         "tags": {"urn:x-wbs:module": [device.module]}, "type": "urn:x-nmos:device:generic", "node_id": node_id(),
         "senders": [], "receivers": [],
         "controls": [{"type": CONTROL_TYPE, "href": href(&device.module), "authorization": false}],
@@ -329,7 +329,7 @@ pub fn start() {
     std::thread::Builder::new().name("is12-devices".into()).spawn(keep_devices).ok();
     let port_number = port();
     if crate::unserved() {
-        wbs_log::info("IS-12", &format!("profile {}: no node on :{port_number} (it announces nothing)", wbs_common::profile::current().name()));
+        wbs_log::information("IS-12", &format!("profile {}: no node on :{port_number} (it announces nothing)", wbs_common::profile::current().name()));
         return;
     }
     // every interface only where the profile's firewall opens :9014 (linux/tap-ports.tsv, Tap #83)
@@ -355,7 +355,7 @@ pub(crate) fn listen(port_number: u16, local: bool, every: std::time::Duration, 
                 ConnectionLimit::new("IS-12", MAXIMUM_CONNECTIONS).serve(listener, "is12-conn", serve_connection);
             })
             .ok();
-        wbs_log::info(
+        wbs_log::information(
             "IS-12",
             &format!("node on {}:{port_number}: {} device(s), IS-12 at ws://{}:{port_number}/x-nmos/ncp/v1.0/<module>", if local { "127.0.0.1" } else { "every interface" }, devices().len(), host()),
         );
@@ -495,24 +495,24 @@ mod tests {
     /// A plugin and a parameter that come after the start show, and every oid that was there stays (Tap #63).
     #[test]
     fn later_plugins_and_parameters_show_and_handles_stay() {
-        let oids = |module: &str| -> Vec<(u32, String)> { devices()[module].objs.values().map(|object| (object.oid, object.role.clone())).collect() };
+        let oids = |module: &str| -> Vec<(u32, String)> { devices()[module].objects.values().map(|object| (object.oid, object.role.clone())).collect() };
         let version_of = |module: &str| device_json(&devices()[module])["version"].clone();
         wbs_plugin::register(&TestPlugin("early"));
-        wbs_plugin::params::declare(vec![Param::boolean("early", "early/one", "ONE")]);
+        wbs_plugin::params::declare(vec![Parameter::boolean("early", "early/one", "ONE")]);
         assert!(sync_devices() >= 1);
         let (before, version_before) = (oids("early"), version_of("early"));
         assert!(!devices().contains_key("late"));
         assert_eq!(sync_devices(), 0, "no change, nothing to do");
 
         wbs_plugin::register(&TestPlugin("late"));
-        wbs_plugin::params::declare(vec![Param::boolean("early", "early/two", "TWO"), Param::boolean("late", "late/one", "ONE")]);
+        wbs_plugin::params::declare(vec![Parameter::boolean("early", "early/two", "TWO"), Parameter::boolean("late", "late/one", "ONE")]);
         assert_eq!(sync_devices(), 1);
         let after = oids("early");
         assert_eq!(after[..before.len()], before[..], "the handles of the objects that were there");
         assert_eq!(after.len(), before.len() + 1);
         assert_eq!(after.last().unwrap().1, "early-two");
-        assert!(matches!(&devices()["early"].objs[&1].kind, Kind::Block(members) if members.contains(&after.last().unwrap().0)), "the root block lists it");
+        assert!(matches!(&devices()["early"].objects[&1].kind, Kind::Block(members) if members.contains(&after.last().unwrap().0)), "the root block lists it");
         assert_ne!(version_of("early"), version_before, "a device that grew has a new IS-04 version");
-        assert_eq!(devices()["late"].param_oids().len(), 1);
+        assert_eq!(devices()["late"].parameter_oids().len(), 1);
     }
 }

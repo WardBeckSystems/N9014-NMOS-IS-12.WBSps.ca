@@ -119,7 +119,7 @@ fn from_devices(devices: &Value, node: &str, via: &str, out: &mut Vec<Endpoint>)
                     node: node.to_string(),
                     via: via.to_string(),
                     mine: device["node_id"].as_str() == Some(me.as_str()),
-                    seen: wbs_common::now_f64(),
+                    seen: wbs_common::now_seconds(),
                 });
             }
         }
@@ -137,7 +137,7 @@ fn look() {
     let manual = crate::state().manual.clone();
     for url in &manual {
         if url.starts_with("ws://") || url.starts_with("wss://") {
-            found.push(Endpoint { href: url.clone(), label: url.clone(), device_id: String::new(), node: "added by hand".into(), via: "manual".into(), mine: false, seen: wbs_common::now_f64() });
+            found.push(Endpoint { href: url.clone(), label: url.clone(), device_id: String::new(), node: "added by hand".into(), via: "manual".into(), mine: false, seen: wbs_common::now_seconds() });
         } else {
             let base_url = url.trim_end_matches('/').to_string();
             bases.push(("node", base_url.clone(), base_url.clone()));
@@ -159,7 +159,7 @@ fn look() {
         from_devices(&devices, &node, kind, &mut found);
     }
     let mut endpoints_heard = endpoints();
-    let now = wbs_common::now_f64();
+    let now = wbs_common::now_seconds();
     let fresh: HashSet<String> = found.iter().map(|endpoint| endpoint.href.clone()).collect();
     for endpoint in found {
         let new = !endpoints_heard.contains_key(&endpoint.href);

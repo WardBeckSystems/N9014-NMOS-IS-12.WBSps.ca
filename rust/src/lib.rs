@@ -56,7 +56,7 @@ pub use plugin::plug;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Mutex, MutexGuard, OnceLock};
-use wbs_common::now_f64;
+use wbs_common::now_seconds;
 
 /// The SDP (Session Description Protocol) and host-name helpers. Why: the ids and labels start with the host name.
 use wbs_sdp as sdp;
@@ -138,9 +138,9 @@ pub(crate) fn save(settings: &State) {
 
 /// Logs an event, and keeps the last 100 for the face. Why: the face shows what the node and controller did.
 pub(crate) fn event(message: String) {
-    wbs_log::info("IS-12", &message);
+    wbs_log::information("IS-12", &message);
     let mut settings = state();
-    settings.events.push_back((now_f64(), message));
+    settings.events.push_back((now_seconds(), message));
     while settings.events.len() > EVENTS {
         settings.events.pop_front();
     }
@@ -186,7 +186,7 @@ fn devices_of((served, on_air, modules, sessions): (Option<u16>, bool, usize, us
 ///
 /// Why: the IS-12 face polls it.
 pub fn status(query: &str) -> Value {
-    let open = wbs_plugin::reply::qs_first(query, "open");
+    let open = wbs_plugin::reply::query_value(query, "open");
     if let Some(href) = &open {
         controller::want(href);
     }
