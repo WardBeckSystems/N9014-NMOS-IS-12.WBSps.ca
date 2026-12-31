@@ -289,33 +289,7 @@ Hold the model number N9014 for 0.6 s: the board opens.
 <!-- made:use -->
 Open the XTM at [#discovery-5](https://xtm.wbsps.ca/#discovery-5) and [#discovery](https://xtm.wbsps.ca/#discovery). The [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap) must run on the same computer.
 
-**N9014 NMOS IS-12 Node**
-
-1. PUSH ADVERTISE until it lights: controllers see it.
-2. WATCH CONTROL: lit lets controllers set.
-3. TYPE the address of a device.
-4. PUSH ADD to keep that address.
-5. WATCH PEER TO PEER or REGISTERED come on.
-
-**N9014 NMOS IS-12 Modules**
-
-1. PUSH a module in the list.
-2. WATCH its line turn green.
-3. WATCH its tree open in the wide module.
-
-**N9014 NMOS IS-12 Heard**
-
-1. WATCH the list fill with devices.
-2. PUSH a line to open that device.
-3. WATCH its line turn green. The tree opens.
-
-**N9014 NMOS IS-12 Device**
-
-1. PICK a module or device in the lists.
-2. PUSH an object in the tree.
-3. PUSH a bold property to change it.
-4. TYPE the value. Then push Enter.
-5. WATCH OK come on below the list.
+The steps of each job are in the [Manual](#manual).
 <!-- /made:use -->
 
 ## Controls
