@@ -25,7 +25,7 @@ const HEARTBEAT: Duration = Duration::from_secs(5);
 /// Why: the registrar and the controller's finder browse and advertise with it.
 pub(crate) fn mdns() -> Option<&'static mdns_sd::ServiceDaemon> {
     static DAEMON: OnceLock<Option<mdns_sd::ServiceDaemon>> = OnceLock::new();
-    DAEMON.get_or_init(|| match mdns_sd::ServiceDaemon::new() {
+    DAEMON.get_or_init(|| match wbs_net::service_daemon() {
         Ok(daemon) => Some(daemon),
         Err(start_error) => {
             wbs_log::warn("IS-12", &format!("Bonjour off: {start_error}"));
