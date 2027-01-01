@@ -1253,7 +1253,7 @@ dependencies = [
 
 [[package]]
 name = "wbs-is12"
-version = "26.12.30"
+version = "26.12.31"
 dependencies = [
  "mdns-sd",
  "serde_json",
